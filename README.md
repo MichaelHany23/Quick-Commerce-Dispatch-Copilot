@@ -1,31 +1,234 @@
-# DispatchIQ
+# DispatchIQ — Quick-Commerce Dispatch Copilot
 
-DispatchIQ is a planned quick-commerce dispatch and forecasting product for simulated Greater Cairo operations. The product combines replayable synthetic demand, delivery baselines and optimization, forecast and operations dashboards, and a copilot that proposes—but never directly applies—validated actions.
+**DispatchIQ** is a project to design and build a quick-commerce demand forecasting, dynamic dispatch optimization, and plain-language operations copilot for dark-store delivery operations in Greater Cairo. Its proposed architecture combines free/open-source components, free-tier hosting where suitable, and local GPU compute.
 
-## Current status
+> **Project status: planning and scaffold — not runnable yet.**
+> This repository currently contains the product blueprint, architecture and interface contracts, implementation guidance, and directory scaffold. The API, database migrations, worker, simulator, web app, CI pipeline, and deployment are **not implemented**. This README describes the intended product, not features available to use today.
 
-This repository currently contains the product blueprint, implementation contracts, and directory scaffold. The application, database, CI, and deployable services are **not implemented yet**. Do not follow commands from the blueprint as though they already exist.
+---
 
-## Read in this order
+## Why DispatchIQ?
 
-1. [Agent instructions](./AGENTS.md)
-2. [Full project blueprint](./Quick-Commerce%20Dispatch%20Copilot%20Full%20Project%20Blueprint%20(Free%20Stack).md)
-3. [Architecture overview](./docs/architecture.md)
-4. [Implementation contracts and file map](./docs/implementation-contracts.md)
-5. [Domain and event contracts](./docs/contracts/domain-and-events.md)
-6. [API contracts](./docs/contracts/api-contract.md)
-7. [Implementation roadmap](./Quick-Commerce%20Dispatch%20Copilot%20Full%20Project%20Blueprint%20(Free%20Stack).md#14-step-by-step-implementation-plan)
+Quick-commerce operators promise grocery and essentials delivery in **20–30 minutes** from neighborhood dark stores. Every few seconds, dispatchers and routing systems face the same coupled decisions: *which rider takes which order, in what sequence, and when should orders be batched?*
 
-## Implementation sequence
+Poor assignment shows up immediately as late deliveries, idle riders, and wasted kilometers. Generic dispatch demos also skip real-world Greater Cairo constraints:
+- **Local demand dynamics:** Lunch peaks, 6–10 PM rushes, Friday shifts, and Hijri/Ramadan evening surges.
+- **Urban routing realities:** Scooter/motorbike fleets, congestion, informal addresses, and road-network snapping.
+- **Bilingual operations:** Dispatchers communicating in English, Arabic, and Franco-Arabic (`"Rider 4 is out for 30 minutes, re-plan Nasr City"`).
 
-The project lead must first complete P00 in section 14 of the blueprint: confirm product scope and provider/license decisions. Then implement P01 (repository/tooling), P02 (shared contracts), and P03 (local development and CI) in order. Only after those are accepted should agents start packages whose dependencies are satisfied.
+The planned system approaches dispatch as a **dynamic pickup-and-delivery problem with time windows (dynamic VRPTW)**, paired with demand and travel-time forecasting and a strictly guardrailed language-model copilot.
 
-The implementation-contract document defines intended files, ownership boundaries, inputs, outputs, errors, and required tests. The API and domain contract documents are authoritative for shared types and behavior. If these documents conflict with the blueprint, stop and ask the project lead to resolve the conflict before coding.
+---
 
-## Data and claims
+## Key Capabilities (Planned)
 
-All initial orders, riders, locations, and customer details are synthetic. Simulated results are not evidence of real-operator performance. Do not publish performance claims until the benchmark scripts have generated reproducible reports and a reviewer has approved the methodology.
+### 1. Calibrated Greater Cairo Simulator & Event Store
+- Planned to use a Greater Cairo OpenStreetMap drivable road network and H3 hexagonal zones, subject to source and license review.
+- Will generate synthetic orders, rider shifts, congestion, weather effects, and holiday patterns from a versioned configuration and explicit random seed.
+- The planned PostgreSQL/PostGIS event log is intended to make the same simulated day replayable across dispatch strategies.
 
-## Secrets and local data
+### 2. Dynamic Dispatch Optimizer (planned OR-Tools VRPTW)
+- Intended to re-optimize on a rolling horizon or when disruptions occur, such as a rider becoming unavailable, an order being cancelled, or a dispatcher requesting a re-plan.
+- Planned safeguards include freezing already-picked-up orders, penalizing unnecessary route changes, respecting shift constraints, and surfacing unassigned orders and degraded results.
+- A fallback strategy is planned: solver result, timeout incumbent, heuristic plan, then retention of the previous valid plan with an explicit degraded status.
+- Evaluation will compare the optimizer with deterministic nearest-available-rider and fixed-zone/first-come-first-served baselines on identical replays.
 
-Never commit `.env`, provider credentials, raw OSM extracts, generated matrices, model artifacts, or real personal data. Use `.env.example` only as a list of variable names; populate local secrets out of band after the relevant provider decisions are approved.
+### 3. Demand, Travel-Time & Late-Risk Forecasting
+- Target: 15-minute H3-zone demand forecasts, initially evaluated against a seasonal-naive baseline. LightGBM is the planned first model; neural models are optional.
+- Planned extensions include travel-time quantile estimates and calibrated late-order risk scores.
+- Validation is intended to use time-based splits, shared offline/serving feature logic, experiment tracking, and an explicit model-promotion gate.
+
+### 4. Guardrailed Operations Copilot
+- **Translator and explainer—never the decision maker:** The LLM never runs raw SQL, executes code, or mutates live plans directly.
+- The proposed local model candidates are quantized Qwen variants served through Ollama or llama.cpp; model choice and license must be verified before use. A permitted remote provider or structured form is planned as a fallback.
+- The intended allowlisted actions include rider availability, zone avoidance, capacity changes, order priority, re-planning, assignment explanations, and what-if questions.
+- Every state-changing proposal runs a **dry-run comparison** first and requires explicit dispatcher confirmation against the current `plan_version`.
+
+### 5. Bilingual Operations Console
+- Planned React + Vite + TypeScript dashboard with **English and Arabic (RTL)** support.
+- Proposed map and visualization stack: MapLibre GL, deck.gl, and ECharts, with live updates, scenario comparisons, audit records, and system-health views.
+
+These are planned capabilities. They are not yet implemented or available in this repository.
+
+---
+
+## System Design & Hybrid Free-Stack Pattern
+
+The proposed hybrid design keeps GPU-heavy training and optional local language-model inference on a workstation, while the API, optimization worker, database, and static frontend are intended for lightweight hosting. Exact providers, free-tier limits, licensing, and the routing approach are still decisions to verify; no uptime or free availability is guaranteed. Dispatch functionality is designed not to depend on local language-model availability.
+
+```text
+Browser (React + MapLibre/deck.gl, EN/AR RTL)
+  ├── HTTPS REST + Resumable SSE ──► FastAPI (apps/api)
+  │                                      ├──► packages/core (domain, geo, UTC time)
+  │                                      ├──► packages/persistence ──► Postgres + PostGIS
+  │                                      └──► Postgres Job Queue (FOR UPDATE SKIP LOCKED)
+  │                                                                        │
+  │                                  Worker (apps/worker) ◄────────────────┘
+  │                                      ├──► Travel-Time Provider (OSRM / H3 matrix)
+  │                                      └──► packages/optimizer (OR-Tools VRPTW + baselines)
+  │
+  └── Copilot Proposals (dry-run + confirm) ──► Copilot Gateway (apps/copilot_gateway on PC via Cloudflare Tunnel)
+                                                  └── Fallback: free API tier or structured command form
+```
+
+**Core architectural rules:**
+- API routes never execute long solver loops inline; re-plans run asynchronously in `apps/worker`.
+- Published plans are immutable and monotonically versioned; stale edits fail with HTTP `409 Conflict`.
+- All internal timestamps are UTC (`Africa/Cairo` at display boundaries), wire coordinates are GeoJSON `[longitude, latitude]`, and quantities use integer grams, seconds, and meters.
+
+---
+
+## Scope & Evaluation Targets
+
+> **Important Disclosure — Synthetic Data & Unmeasured Targets**
+> All initial orders, riders, locations, and customer records are **synthetic**. Simulated performance is not proof of real-world operator performance. The metrics below are **target thresholds defined for validation**—not measured results. Numbers will only be published after reproducible benchmark scripts run against implemented code.
+
+| Outcome | Target | Measurement Method |
+| --- | --- | --- |
+| Late orders vs greedy baseline | ≥ 20% fewer | 30 simulated days, paired comparison across 5 seeds |
+| Total distance vs baseline | ≥ 10% less | Same paired simulated days & orders |
+| Re-plan latency (50 riders, 200 open orders) | < 10 s (P95) | API/worker timing |
+| Demand forecast error (WAPE) | ≥ 15% better than seasonal naive | Rolling-origin time holdout |
+| Copilot action accuracy | ≥ 90% | Automated 150-case EN/AR/Franco-Arabic eval set |
+| Dashboard first load | < 3 s | Lighthouse on mid-range laptop profile (< 300 KB gzipped shell) |
+
+**Explicitly out of scope for the initial project:** real payments, live rider mobile apps, real-time GPS hardware integration, multi-tenant billing, and formal uptime SLAs.
+
+The targets are hypotheses to evaluate, not promises. Benchmark methodology, simulator assumptions, and limitations will be published with results. Since generated data comes from a simulator, success on it cannot establish performance for a real operator.
+
+---
+
+## Example Dispatcher Workflow (Planned)
+
+1. Open an operations overview and review the current order load, rider availability, late-order risk, and plan freshness.
+2. Inspect a live/replayed map to understand current routes and delivery pressure by area.
+3. Ask the copilot a question such as: *“Rider 4 is unavailable for 30 minutes. Re-plan Nasr City.”*
+4. Review the proposed typed action and dry-run plan/KPI difference. The copilot does not apply the change itself.
+5. Confirm the proposal. The API checks the user's permission and that the plan version has not changed before queuing the re-plan.
+6. Compare the resulting plan with the baselines on the same simulated events and review the audit entry.
+
+This workflow is a product design example. It cannot be run from the current scaffold.
+
+---
+
+## How Results Will Be Evaluated
+
+- **Dispatch:** replay the same event logs through the greedy baseline, fixed-zone baseline, and optimizer; report per-day paired differences, confidence intervals, lateness, distance, utilization, and solve time.
+- **Forecasting:** compare against seasonal-naive predictions using time-ordered holdouts and report WAPE/MASE and interval metrics.
+- **Copilot:** use a labeled 150-case evaluation set covering expected actions, ambiguity, refusals, adversarial input, English, Arabic, and Franco-Arabic.
+- **Reliability and UI:** add API/UI contract tests, browser tests, load and failure-mode checks, and measured performance budgets as these components are implemented.
+
+Reports must record the code revision, input/config hashes, seeds, and model or prompt version where relevant. Only measured, reproducible results should be presented as results.
+
+---
+
+## Repository Structure
+
+```text
+dispatchiq/
+├── apps/
+│   ├── api/                 # FastAPI app, REST routers, SSE stream, auth, schemas
+│   ├── worker/              # Async solver worker, job queue runner, travel-time adapter
+│   ├── simulator/           # Deterministic Cairo order/event generator & sim_config.yaml
+│   ├── copilot_gateway/     # Local LLM adapter, prompt builder, schema validator
+│   └── web/                 # React + Vite + TypeScript + EN/AR dashboard
+├── packages/
+│   ├── core/                # Canonical domain models, event envelopes, geo/time utils, ports
+│   ├── persistence/         # SQLAlchemy models, unit of work, Postgres/PostGIS repositories
+│   ├── optimizer/           # Greedy baselines, OR-Tools VRPTW, rolling horizon, fallback, explain
+│   └── forecasting/         # Leakage-safe features, splits, training, calibration, MLflow registry
+├── data/                    # Acquisition scripts, provenance manifests, Solomon/golden benchmarks (raw data git-ignored)
+├── evals/                   # 150-case copilot eval set, benchmark & evaluation runners
+├── infra/                   # Docker Compose/Dockerfiles, Alembic migrations, CI deploy/backup, Prometheus/Grafana
+├── docs/                    # Architecture, ADRs, API/domain contracts, licenses, file-by-file contracts
+├── tests/                   # Load (Locust) and chaos/degraded-mode tests
+├── AGENTS.md                # Mandatory rules and stop conditions for implementation agents
+└── CHANGELOG.md             # Verified release history
+```
+
+---
+
+## Getting Started (For Contributors & Implementation Agents)
+
+Because the runtime is not built yet, implementation follows a strict dependency-ordered roadmap (**P00 → P03 → Waves 1–7**) so parallel contributors never break shared interfaces.
+
+### Can I run the application?
+
+**Not yet.** There is no installed application, Compose stack, or runnable demo in the current repository. The README intentionally does not give install/run commands until the manifests and services have been implemented and verified. Follow the roadmap and use the exact setup commands added to this README when the first local vertical slice is ready.
+
+### Reading Order
+1. [Agent instructions](./AGENTS.md) — ownership boundaries, stop conditions, and PR rules
+2. [Full project blueprint](./Quick-Commerce%20Dispatch%20Copilot%20Full%20Project%20Blueprint%20%28Free%20Stack%29.md) — product scope, corner cases, risk register, and 48-package roadmap (§14)
+3. [Architecture overview](./docs/architecture.md) — runtime boundaries, invariants, and dependency direction
+4. [Implementation contracts and file map](./docs/implementation-contracts.md) — exact file-by-file inputs, outputs, task ownership, and test requirements
+5. [Domain and event contracts](./docs/contracts/domain-and-events.md) — canonical units, entities, event envelope, and error types
+6. [HTTP API contract](./docs/contracts/api-contract.md) — endpoints, RFC 7807 errors, SSE format, and RBAC matrix
+7. [License register](./docs/licenses.md) & [ADR index](./docs/adr/README.md) — provider/licensing approvals
+
+### First Implementation Sequence
+1. **P00 (Project Lead):** Confirm product scale, verify free-tier/commercial terms in [docs/licenses.md](./docs/licenses.md), and record initial provider/tooling decisions under [docs/adr/](./docs/adr/README.md).
+2. **P01:** Initialize Python/Node workspace manifests, lockfiles, linters, type checkers, and smoke tests.
+3. **P02:** Implement canonical core models, domain/event contracts, and versioned `openapi.yaml` (including freezing rider capacity semantics).
+4. **P03:** Stand up local Docker Compose (Postgres/PostGIS) and CI checks, then build Wave 1+ modules against accepted contracts.
+
+### Roadmap at a Glance
+
+The detailed work packages and acceptance criteria are in [section 14 of the blueprint](./Quick-Commerce%20Dispatch%20Copilot%20Full%20Project%20Blueprint%20%28Free%20Stack%29.md#14-step-by-step-implementation-plan).
+
+| Gate | Planned milestone |
+| --- | --- |
+| G1 | Repository foundations, local data setup, database schema, deterministic simulator |
+| G2 | First local and deployed thin slice: simulated orders, baseline dispatch, API, map and KPIs |
+| G3 | VRPTW optimizer, correctness tests, fallbacks and paired benchmark |
+| G4 | Leakage-safe forecasting, model lifecycle and evidence-based insights |
+| G5 | Full dashboard workflows, roles, Arabic/RTL and accessibility |
+| G6 | Validated copilot proposals, dry-run confirmation and evaluation |
+| G7 | Reliability, observability, backup/restore and security hardening |
+| G8 | Release rehearsal, handover and launch review |
+
+Gates are not complete until their acceptance checks have evidence; the table does not imply implementation progress.
+
+### Repository Guide
+
+- [Architecture](./docs/architecture.md) — planned runtime boundaries and dependency direction.
+- [Implementation contracts](./docs/implementation-contracts.md) — file map, package ownership, inputs, outputs, and test expectations.
+- [Domain and event contracts](./docs/contracts/domain-and-events.md) — shared entities, units, event envelope, and invariants.
+- [API contract](./docs/contracts/api-contract.md) — planned HTTP endpoints, errors, authorization, and SSE behavior.
+- [License register](./docs/licenses.md) — terms requiring review before using or distributing data, models, or hosted services.
+- [Architecture decision records](./docs/adr/README.md) — decisions that must be approved before dependent implementation.
+- [Agent instructions](./AGENTS.md) — implementation scope, safety rules, and handoff requirements.
+
+---
+
+## Assumptions and Limitations
+
+- The first evaluation environment is a **simulator**, not a live quick-commerce operator. Calibration sources and assumptions must be documented; simulated outcomes cannot prove real-world savings.
+- Address quality, traffic, weather, order mix, rider behavior, and special-event effects are approximations until validated with appropriately licensed, representative data.
+- Free hosting and API tiers can sleep, change limits, or prohibit some commercial uses. Confirm current terms before relying on them or using this project for a client.
+- Local model availability depends on the workstation and network tunnel. The dispatch product must retain non-LLM workflows when the copilot is unavailable.
+- Solver and forecast targets are not guaranteed. Negative or mixed benchmark results should be reported honestly.
+- Rider-capacity meaning/unit is an explicit contract decision to settle before the domain schema and optimizer are implemented.
+
+## Licensing
+
+No project license has been selected in the current scaffold. Until a `LICENSE` file is added, do not assume that this repository or its future code is licensed for reuse. Third-party datasets, map tiles, model weights, and hosted services have separate terms; check [the license register](./docs/licenses.md) before use or redistribution.
+
+### Security & Local Data Rules
+- Never commit `.env` files, API keys, raw OpenStreetMap extracts, generated travel-time matrices, trained model weights, or real personal data.
+- [`.env.example`](./.env.example) lists required variable names only; populate secrets out of band after P00 provider decisions are approved.
+
+## Contributing
+
+The project is being implemented in small, dependency-ordered tasks so contributors can work without creating conflicting schemas or interfaces.
+
+1. Read [AGENTS.md](./AGENTS.md), then the relevant architecture and contract documents.
+2. Work only on the task assigned to you. Do not select another roadmap task or change another task's owned files.
+3. If an input/output contract, provider decision, or prerequisite is missing, stop and report the exact blocker rather than guessing.
+4. Add focused tests for behavior you introduce and run the commands required by the task.
+5. Submit a pull request that includes the task ID, changed paths, observable behavior, exact validation results, limitations, and follow-up issues.
+
+Pull requests should not claim a gate is complete based only on code being present; include evidence for the acceptance criteria. The integration owner resolves shared-file conflicts and merges to the protected branch.
+
+## Acknowledgements
+
+The planned project builds on open standards and tools across mapping, optimization, machine learning, web development, and geospatial data. Their use is subject to each project's license and service terms. Attribution requirements will be recorded in [`docs/licenses.md`](./docs/licenses.md) before data or services are used in a public deployment.
