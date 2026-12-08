@@ -1,0 +1,54 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# JavaScript
+node_modules/
+apps/web/dist/
+apps/web/.vite/
+coverage/
+playwright-report/
+test-results/
+
+# Local data and generated artifacts
+data/raw/**
+!data/raw/.gitkeep
+data/processed/**
+!data/processed/.gitkeep
+data/manifests/*
+!data/manifests/.gitkeep
+data/benchmarks/generated/**
+data/models/**
+mlruns/
+artifacts/
+*.parquet
+*.pkl
+*.joblib
+*.onnx
+*.gguf
+*.pmtiles
+*.osm.pbf
+*.graphml
+
+# Editor and operating-system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
