@@ -1,4 +1,4 @@
-# Quick-Commerce Dispatch Copilot: Full Project Blueprint (Free Stack)
+Go # Quick-Commerce Dispatch Copilot: Full Project Blueprint (Free Stack)
 
 Dec 8, 2026 · @Michael Hany
 

@@ -1,0 +1,15 @@
+[build-system]
+requires = ["hatchling>=1.26,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dispatchiq-copilot"
+version = "0.1.0"
+description = "Guardrailed operations copilot gateway and action validator for DispatchIQ"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+  "dispatchiq-core",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dispatchiq_copilot"]

@@ -1,0 +1,16 @@
+{
+  "name": "dispatchiq-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.10.0",
+  "engines": {
+    "node": "^24.0.0"
+  },
+  "scripts": {
+    "dev": "corepack pnpm --filter @dispatchiq/web dev",
+    "build": "corepack pnpm --filter @dispatchiq/web build",
+    "lint": "corepack pnpm --filter @dispatchiq/web lint",
+    "typecheck": "corepack pnpm --filter @dispatchiq/web typecheck",
+    "test": "corepack pnpm --filter @dispatchiq/web test"
+  }
+}

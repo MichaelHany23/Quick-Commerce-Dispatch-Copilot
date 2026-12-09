@@ -1,0 +1,19 @@
+[build-system]
+requires = ["hatchling>=1.26,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dispatchiq-persistence"
+version = "0.1.0"
+description = "SQLAlchemy ORM models, unit of work, and Postgres/PostGIS repositories for DispatchIQ"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+  "alembic>=1.14,<2",
+  "dispatchiq-core",
+  "GeoAlchemy2>=0.15,<1",
+  "psycopg[binary]>=3.2,<4",
+  "SQLAlchemy>=2.0,<3",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dispatchiq_persistence"]

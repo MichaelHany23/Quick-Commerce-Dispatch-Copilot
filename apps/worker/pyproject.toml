@@ -1,0 +1,17 @@
+[build-system]
+requires = ["hatchling>=1.26,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dispatchiq-worker"
+version = "0.1.0"
+description = "Asynchronous solver worker and travel-time adapter for DispatchIQ"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+  "dispatchiq-core",
+  "dispatchiq-optimizer",
+  "dispatchiq-persistence",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dispatchiq_worker"]

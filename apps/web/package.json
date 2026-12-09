@@ -1,0 +1,21 @@
+{
+  "name": "@dispatchiq/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "echo \"Vite shell is scheduled for task T06\" && exit 1",
+    "build": "echo \"Vite build is scheduled for task T06\" && exit 1",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit --strict --target ES2022 --module ESNext --moduleResolution bundler tests/unit/smoke.test.ts",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.24.0",
+    "@types/node": "^22.14.0",
+    "eslint": "^9.24.0",
+    "typescript": "^5.8.2",
+    "typescript-eslint": "^8.29.0",
+    "vitest": "^3.1.1"
+  }
+}

@@ -1,0 +1,15 @@
+[build-system]
+requires = ["hatchling>=1.26,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dispatchiq-forecasting"
+version = "0.1.0"
+description = "Leakage-safe demand, travel-time, and late-risk forecasting pipelines for DispatchIQ"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+  "dispatchiq-core",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dispatchiq_forecasting"]

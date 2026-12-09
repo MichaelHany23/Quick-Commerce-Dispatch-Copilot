@@ -1,0 +1,1797 @@
+# Generated from apps/api/src/dispatchiq_api/schemas.py — do not hand-edit.
+openapi: "3.1.0"
+info:
+  title: "DispatchIQ API"
+  version: "0.1.0"
+  summary: "Quick-Commerce Dispatch Copilot HTTP & SSE Contract (P02)"
+  description: "Versioned OpenAPI contract for orders, riders, dispatch plans, jobs, KPIs, forecasts, SSE stream, and health probes. UTC RFC 3339 timestamps and GeoJSON [longitude, latitude] coordinates are required."
+servers:
+  - url: "/"
+    description: "Configured API origin"
+paths:
+  /health:
+    get:
+      operationId: "getHealth"
+      summary: "Process liveness probe"
+      responses:
+        200:
+          description: "Process is alive"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /ready:
+    get:
+      operationId: "getReadiness"
+      summary: "Dependency readiness probe"
+      responses:
+        200:
+          description: "Dependencies ready"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadinessResponse"
+        503:
+          description: "Required dependency unavailable"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+  /api/v1/auth/me:
+    get:
+      operationId: "getAuthMe"
+      summary: "Inspect authenticated caller principal"
+      security:
+        - BearerAuth: []
+      responses:
+        200:
+          description: "Authenticated principal"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthMeResponse"
+        401:
+          description: "Unauthenticated"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+  /api/v1/orders:
+    post:
+      operationId: "createOrder"
+      summary: "Ingest an order idempotently"
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+            maxLength: 256
+          description: "Client-supplied idempotency key for safe mutation retries."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderCreateRequest"
+      responses:
+        201:
+          description: "Order ingested (or idempotent replay)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderResponse"
+        401:
+          description: "Unauthenticated"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        403:
+          description: "Forbidden"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        409:
+          description: "Idempotency conflict"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        422:
+          description: "Validation failure"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+    get:
+      operationId: "listOrders"
+      summary: "List orders with cursor pagination"
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: "store_id"
+          in: "query"
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "status"
+          in: "query"
+          schema:
+            type: "string"
+        - name: "cursor"
+          in: "query"
+          schema:
+            type: "string"
+        - name: "limit"
+          in: "query"
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        200:
+          description: "Paginated order list"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderListResponse"
+        401:
+          description: "Unauthenticated"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+  "/api/v1/orders/{order_id}":
+    get:
+      operationId: "getOrderDetail"
+      summary: "Get order detail, assignment, and late-risk score"
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: "order_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        200:
+          description: "Order detail"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderDetailResponse"
+        401:
+          description: "Unauthenticated"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        404:
+          description: "Order not found"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+  "/api/v1/orders/{order_id}/priority":
+    patch:
+      operationId: "patchOrderPriority"
+      summary: "Update order dispatch priority"
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: "order_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+            maxLength: 256
+          description: "Client-supplied idempotency key for safe mutation retries."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderPriorityPatchRequest"
+      responses:
+        200:
+          description: "Updated order"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderResponse"
+        401:
+          description: "Unauthenticated"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        403:
+          description: "Dispatcher role required"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        404:
+          description: "Order not found"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        409:
+          description: "Stale plan version or idempotency conflict"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        422:
+          description: "Invalid priority"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+  /api/v1/riders:
+    get:
+      operationId: "listRiders"
+      summary: "List riders with load and shift state"
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: "store_id"
+          in: "query"
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "status"
+          in: "query"
+          schema:
+            type: "string"
+        - name: "cursor"
+          in: "query"
+          schema:
+            type: "string"
+        - name: "limit"
+          in: "query"
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        200:
+          description: "Paginated rider list"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RiderListResponse"
+        401:
+          description: "Unauthenticated"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+  "/api/v1/riders/{rider_id}/availability":
+    post:
+      operationId: "setRiderAvailability"
+      summary: "Set rider operational availability (available or unavailable)"
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: "rider_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+            maxLength: 256
+          description: "Client-supplied idempotency key for safe mutation retries."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RiderAvailabilityRequest"
+      responses:
+        200:
+          description: "Updated rider"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RiderResponse"
+        401:
+          description: "Unauthenticated"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        403:
+          description: "Dispatcher role required"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        404:
+          description: "Rider not found"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        409:
+          description: "Stale plan version or idempotency conflict"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        422:
+          description: "Invalid status change"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+  "/api/v1/riders/{rider_id}/capacity":
+    patch:
+      operationId: "patchRiderCapacity"
+      summary: "Update rider max_orders and max_weight_g capacity"
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: "rider_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+            maxLength: 256
+          description: "Client-supplied idempotency key for safe mutation retries."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RiderCapacityPatchRequest"
+      responses:
+        200:
+          description: "Updated rider"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RiderResponse"
+        401:
+          description: "Unauthenticated"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        403:
+          description: "Dispatcher role required"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        404:
+          description: "Rider not found"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        409:
+          description: "Stale plan version or picked-up load conflict"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        422:
+          description: "Invalid capacity values"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+  /api/v1/plan/current:
+    get:
+      operationId: "getCurrentPlan"
+      summary: "Get current immutable dispatch plan"
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: "store_id"
+          in: "query"
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        200:
+          description: "Current plan or no_plan state"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlanCurrentResponse"
+        401:
+          description: "Unauthenticated"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+  /api/v1/plan/replan:
+    post:
+      operationId: "enqueueReplan"
+      summary: "Queue asynchronous dispatch re-plan job"
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+            maxLength: 256
+          description: "Client-supplied idempotency key for safe mutation retries."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReplanRequest"
+      responses:
+        202:
+          description: "Re-plan job queued"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReplanAcceptedResponse"
+        401:
+          description: "Unauthenticated"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        403:
+          description: "Dispatcher role required"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        409:
+          description: "Stale plan version or idempotency conflict"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        422:
+          description: "Invalid re-plan request"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+  "/api/v1/jobs/{job_id}":
+    get:
+      operationId: "getJobStatus"
+      summary: "Read asynchronous job execution status"
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: "job_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        200:
+          description: "Job status"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobStatusResponse"
+        401:
+          description: "Unauthenticated"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        404:
+          description: "Job not found"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+  /api/v1/kpis:
+    get:
+      operationId: "getKpis"
+      summary: "Get dispatch KPIs for a UTC time range"
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: "from_utc"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+            format: "date-time"
+        - name: "to_utc"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+            format: "date-time"
+        - name: "store_id"
+          in: "query"
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "plan_version"
+          in: "query"
+          schema:
+            type: "integer"
+            minimum: 1
+      responses:
+        200:
+          description: "KPI summary or explicit no_data response"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KPIResponse"
+        401:
+          description: "Unauthenticated"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        422:
+          description: "Invalid time range"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+  /api/v1/forecast:
+    get:
+      operationId: "getForecast"
+      summary: "Get 15-minute H3 zone demand forecasts"
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: "zone_id"
+          in: "query"
+          schema:
+            type: "string"
+        - name: "store_id"
+          in: "query"
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "start_utc"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+            format: "date-time"
+        - name: "horizon_minutes"
+          in: "query"
+          schema:
+            type: "integer"
+            minimum: 15
+            maximum: 240
+            default: 60
+      responses:
+        200:
+          description: "Forecast buckets with freshness metadata"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForecastResponse"
+        401:
+          description: "Unauthenticated"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        422:
+          description: "Invalid query parameters"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+  /api/v1/stream:
+    get:
+      operationId: "streamEvents"
+      summary: "Resumable Server-Sent Events stream (24h replay window)"
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: "store_id"
+          in: "query"
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "Last-Event-ID"
+          in: "header"
+          schema:
+            type: "string"
+      responses:
+        200:
+          description: "SSE stream carrying SSEEventData JSON payloads"
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/SSEEventData"
+        401:
+          description: "Unauthenticated"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        410:
+          description: "SSE cursor expired beyond 24h retention"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+components:
+  securitySchemes:
+    BearerAuth:
+      type: "http"
+      scheme: "bearer"
+      bearerFormat: "JWT"
+  schemas:
+    AssignmentDTO:
+      additionalProperties: false
+      description: "Single order assignment within a plan."
+      properties:
+        plan_id:
+          format: "uuid"
+          title: "Plan Id"
+          type: "string"
+        plan_version:
+          exclusiveMinimum: 0
+          title: "Plan Version"
+          type: "integer"
+        order_id:
+          format: "uuid"
+          title: "Order Id"
+          type: "string"
+        rider_id:
+          format: "uuid"
+          title: "Rider Id"
+          type: "string"
+        sequence:
+          exclusiveMinimum: 0
+          title: "Sequence"
+          type: "integer"
+        planned_pickup_at:
+          format: "date-time"
+          title: "Planned Pickup At"
+          type: "string"
+        planned_delivery_at:
+          format: "date-time"
+          title: "Planned Delivery At"
+          type: "string"
+        explanation:
+          $ref: "#/components/schemas/AssignmentExplanationDTO"
+      required:
+        - "plan_id"
+        - "plan_version"
+        - "order_id"
+        - "rider_id"
+        - "sequence"
+        - "planned_pickup_at"
+        - "planned_delivery_at"
+        - "explanation"
+      title: "AssignmentDTO"
+      type: "object"
+    AssignmentExplanationDTO:
+      additionalProperties: false
+      description: "Assignment explainability metrics."
+      properties:
+        marginal_cost_s:
+          title: "Marginal Cost S"
+          type: "integer"
+        next_best_rider_id:
+          anyOf:
+            - format: "uuid"
+              type: "string"
+            - type: "null"
+          default: null
+          title: "Next Best Rider Id"
+        slack_s:
+          title: "Slack S"
+          type: "integer"
+        binding_constraints:
+          items:
+            type: "string"
+          title: "Binding Constraints"
+          type: "array"
+      required:
+        - "marginal_cost_s"
+        - "slack_s"
+      title: "AssignmentExplanationDTO"
+      type: "object"
+    AuthMeResponse:
+      additionalProperties: false
+      description: "Authenticated caller identity without echoing bearer tokens."
+      properties:
+        actor_id:
+          title: "Actor Id"
+          type: "string"
+        roles:
+          items:
+            $ref: "#/components/schemas/UserRole"
+          title: "Roles"
+          type: "array"
+        store_ids:
+          anyOf:
+            - items:
+                format: "uuid"
+                type: "string"
+              type: "array"
+            - type: "null"
+          default: null
+          title: "Store Ids"
+        expires_at:
+          format: "date-time"
+          title: "Expires At"
+          type: "string"
+      required:
+        - "actor_id"
+        - "roles"
+        - "expires_at"
+      title: "AuthMeResponse"
+      type: "object"
+    DegradedReason:
+      description: "Explicit reason codes when a plan is published in degraded mode."
+      enum:
+        - "timeout_incumbent"
+        - "heuristic_fallback"
+        - "prior_plan_retained"
+        - "travel_time_fallback"
+      title: "DegradedReason"
+      type: "string"
+    FieldError:
+      additionalProperties: false
+      description: "Field-level validation error entry inside RFC 7807 problem details."
+      properties:
+        field:
+          title: "Field"
+          type: "string"
+        message:
+          title: "Message"
+          type: "string"
+        code:
+          title: "Code"
+          type: "string"
+      required:
+        - "field"
+        - "message"
+        - "code"
+      title: "FieldError"
+      type: "object"
+    ForecastBucketDTO:
+      additionalProperties: false
+      description: "Single 15-minute H3 demand forecast bucket."
+      properties:
+        zone_id:
+          title: "Zone Id"
+          type: "string"
+        h3_resolution:
+          exclusiveMinimum: 0
+          maximum: 15
+          title: "H3 Resolution"
+          type: "integer"
+        bucket_start:
+          format: "date-time"
+          title: "Bucket Start"
+          type: "string"
+        horizon_minutes:
+          exclusiveMinimum: 0
+          title: "Horizon Minutes"
+          type: "integer"
+        yhat:
+          minimum: 0.0
+          title: "Yhat"
+          type: "number"
+        yhat_lower:
+          anyOf:
+            - minimum: 0.0
+              type: "number"
+            - type: "null"
+          default: null
+          title: "Yhat Lower"
+        yhat_upper:
+          anyOf:
+            - minimum: 0.0
+              type: "number"
+            - type: "null"
+          default: null
+          title: "Yhat Upper"
+      required:
+        - "zone_id"
+        - "h3_resolution"
+        - "bucket_start"
+        - "horizon_minutes"
+        - "yhat"
+      title: "ForecastBucketDTO"
+      type: "object"
+    ForecastResponse:
+      additionalProperties: false
+      description: "Response for GET /api/v1/forecast."
+      properties:
+        model_version:
+          anyOf:
+            - type: "string"
+            - type: "null"
+          default: null
+          title: "Model Version"
+        generated_at:
+          anyOf:
+            - format: "date-time"
+              type: "string"
+            - type: "null"
+          default: null
+          title: "Generated At"
+        freshness_status:
+          $ref: "#/components/schemas/FreshnessStatus"
+        buckets:
+          items:
+            $ref: "#/components/schemas/ForecastBucketDTO"
+          title: "Buckets"
+          type: "array"
+      required:
+        - "freshness_status"
+        - "buckets"
+      title: "ForecastResponse"
+      type: "object"
+    FreshnessStatus:
+      description: "Freshness status for forecasts and metrics."
+      enum:
+        - "fresh"
+        - "stale"
+        - "missing"
+        - "baseline_fallback"
+      title: "FreshnessStatus"
+      type: "string"
+    GeoJSONPointDTO:
+      additionalProperties: false
+      description: "GeoJSON Point wire representation in [longitude, latitude] order."
+      properties:
+        type:
+          const: "Point"
+          default: "Point"
+          title: "Type"
+          type: "string"
+        coordinates:
+          description: "GeoJSON coordinates in [longitude, latitude] order (WGS84 / SRID 4326)."
+          example:
+            - 31.2357
+            - 30.0444
+          maxItems: 2
+          minItems: 2
+          prefixItems:
+            - type: "number"
+            - type: "number"
+          title: "Coordinates"
+          type: "array"
+      required:
+        - "coordinates"
+      title: "GeoJSONPointDTO"
+      type: "object"
+    HealthResponse:
+      additionalProperties: false
+      description: "Liveness probe response (never queries DB)."
+      properties:
+        status:
+          const: "ok"
+          default: "ok"
+          title: "Status"
+          type: "string"
+      title: "HealthResponse"
+      type: "object"
+    JobStatusResponse:
+      additionalProperties: false
+      description: "Response for GET /api/v1/jobs/{job_id}."
+      properties:
+        job_id:
+          format: "uuid"
+          title: "Job Id"
+          type: "string"
+        job_type:
+          title: "Job Type"
+          type: "string"
+        store_id:
+          format: "uuid"
+          title: "Store Id"
+          type: "string"
+        status:
+          $ref: "#/components/schemas/PlanStatus"
+        expected_plan_version:
+          anyOf:
+            - minimum: 0
+              type: "integer"
+            - type: "null"
+          default: null
+          title: "Expected Plan Version"
+        result_plan_id:
+          anyOf:
+            - format: "uuid"
+              type: "string"
+            - type: "null"
+          default: null
+          title: "Result Plan Id"
+        error_code:
+          anyOf:
+            - type: "string"
+            - type: "null"
+          default: null
+          title: "Error Code"
+        error_detail:
+          anyOf:
+            - type: "string"
+            - type: "null"
+          default: null
+          title: "Error Detail"
+        attempts:
+          minimum: 0
+          title: "Attempts"
+          type: "integer"
+        created_at:
+          format: "date-time"
+          title: "Created At"
+          type: "string"
+        updated_at:
+          format: "date-time"
+          title: "Updated At"
+          type: "string"
+      required:
+        - "job_id"
+        - "job_type"
+        - "store_id"
+        - "status"
+        - "attempts"
+        - "created_at"
+        - "updated_at"
+      title: "JobStatusResponse"
+      type: "object"
+    KPIResponse:
+      additionalProperties: false
+      description: "Response for GET /api/v1/kpis; empty windows use status='no_data' and null rates."
+      properties:
+        status:
+          enum:
+            - "ok"
+            - "no_data"
+          title: "Status"
+          type: "string"
+        store_id:
+          anyOf:
+            - format: "uuid"
+              type: "string"
+            - type: "null"
+          default: null
+          title: "Store Id"
+        plan_version:
+          anyOf:
+            - exclusiveMinimum: 0
+              type: "integer"
+            - type: "null"
+          default: null
+          title: "Plan Version"
+        from_utc:
+          format: "date-time"
+          title: "From Utc"
+          type: "string"
+        to_utc:
+          format: "date-time"
+          title: "To Utc"
+          type: "string"
+        total_orders:
+          minimum: 0
+          title: "Total Orders"
+          type: "integer"
+        delivered_orders:
+          minimum: 0
+          title: "Delivered Orders"
+          type: "integer"
+        late_orders:
+          minimum: 0
+          title: "Late Orders"
+          type: "integer"
+        on_time_rate:
+          anyOf:
+            - maximum: 1.0
+              minimum: 0.0
+              type: "number"
+            - type: "null"
+          default: null
+          title: "On Time Rate"
+        avg_lateness_s:
+          anyOf:
+            - minimum: 0.0
+              type: "number"
+            - type: "null"
+          default: null
+          title: "Avg Lateness S"
+        total_distance_m:
+          anyOf:
+            - minimum: 0
+              type: "integer"
+            - type: "null"
+          default: null
+          title: "Total Distance M"
+        distance_per_order_m:
+          anyOf:
+            - minimum: 0.0
+              type: "number"
+            - type: "null"
+          default: null
+          title: "Distance Per Order M"
+        rider_utilization:
+          anyOf:
+            - maximum: 1.0
+              minimum: 0.0
+              type: "number"
+            - type: "null"
+          default: null
+          title: "Rider Utilization"
+        freshness_status:
+          $ref: "#/components/schemas/FreshnessStatus"
+        generated_at:
+          format: "date-time"
+          title: "Generated At"
+          type: "string"
+      required:
+        - "status"
+        - "from_utc"
+        - "to_utc"
+        - "total_orders"
+        - "delivered_orders"
+        - "late_orders"
+        - "freshness_status"
+        - "generated_at"
+      title: "KPIResponse"
+      type: "object"
+    ObjectiveBreakdownDTO:
+      additionalProperties: false
+      description: "Decomposed plan objective components."
+      properties:
+        lateness_s:
+          minimum: 0
+          title: "Lateness S"
+          type: "integer"
+        travel_time_s:
+          minimum: 0
+          title: "Travel Time S"
+          type: "integer"
+        unassigned_count:
+          minimum: 0
+          title: "Unassigned Count"
+          type: "integer"
+        workload_imbalance_s:
+          minimum: 0
+          title: "Workload Imbalance S"
+          type: "integer"
+        total_cost:
+          minimum: 0
+          title: "Total Cost"
+          type: "integer"
+      required:
+        - "lateness_s"
+        - "travel_time_s"
+        - "unassigned_count"
+        - "workload_imbalance_s"
+        - "total_cost"
+      title: "ObjectiveBreakdownDTO"
+      type: "object"
+    OrderCreateRequest:
+      additionalProperties: false
+      description: "Request body for POST /api/v1/orders."
+      properties:
+        order_id:
+          anyOf:
+            - format: "uuid"
+              type: "string"
+            - type: "null"
+          default: null
+          title: "Order Id"
+        store_id:
+          format: "uuid"
+          title: "Store Id"
+          type: "string"
+        customer_location:
+          $ref: "#/components/schemas/GeoJSONPointDTO"
+        created_at:
+          format: "date-time"
+          title: "Created At"
+          type: "string"
+        ready_at:
+          format: "date-time"
+          title: "Ready At"
+          type: "string"
+        promised_by:
+          format: "date-time"
+          title: "Promised By"
+          type: "string"
+        items:
+          items:
+            $ref: "#/components/schemas/OrderItemDTO"
+          minItems: 1
+          title: "Items"
+          type: "array"
+        weight_g:
+          exclusiveMinimum: 0
+          title: "Weight G"
+          type: "integer"
+        priority:
+          default: 1
+          exclusiveMinimum: 0
+          title: "Priority"
+          type: "integer"
+      required:
+        - "store_id"
+        - "customer_location"
+        - "created_at"
+        - "ready_at"
+        - "promised_by"
+        - "items"
+        - "weight_g"
+      title: "OrderCreateRequest"
+      type: "object"
+    OrderDetailResponse:
+      additionalProperties: false
+      description: "Detailed order response including active assignment and late-risk score."
+      properties:
+        order:
+          $ref: "#/components/schemas/OrderResponse"
+        assignment:
+          anyOf:
+            - $ref: "#/components/schemas/AssignmentDTO"
+            - type: "null"
+          default: null
+        late_risk_score:
+          anyOf:
+            - maximum: 1.0
+              minimum: 0.0
+              type: "number"
+            - type: "null"
+          default: null
+          title: "Late Risk Score"
+      required:
+        - "order"
+      title: "OrderDetailResponse"
+      type: "object"
+    OrderItemDTO:
+      additionalProperties: false
+      description: "Order line item wire DTO."
+      properties:
+        sku:
+          maxLength: 64
+          minLength: 1
+          title: "Sku"
+          type: "string"
+        name:
+          maxLength: 160
+          minLength: 1
+          title: "Name"
+          type: "string"
+        quantity:
+          exclusiveMinimum: 0
+          title: "Quantity"
+          type: "integer"
+        unit_weight_g:
+          exclusiveMinimum: 0
+          title: "Unit Weight G"
+          type: "integer"
+      required:
+        - "sku"
+        - "name"
+        - "quantity"
+        - "unit_weight_g"
+      title: "OrderItemDTO"
+      type: "object"
+    OrderListResponse:
+      additionalProperties: false
+      description: "Cursor-paginated list of orders."
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/OrderResponse"
+          title: "Items"
+          type: "array"
+        next_cursor:
+          anyOf:
+            - type: "string"
+            - type: "null"
+          default: null
+          title: "Next Cursor"
+      required:
+        - "items"
+      title: "OrderListResponse"
+      type: "object"
+    OrderPriorityPatchRequest:
+      additionalProperties: false
+      description: "Request body for PATCH /api/v1/orders/{order_id}/priority."
+      properties:
+        expected_plan_version:
+          minimum: 0
+          title: "Expected Plan Version"
+          type: "integer"
+        priority:
+          exclusiveMinimum: 0
+          maximum: 10
+          title: "Priority"
+          type: "integer"
+      required:
+        - "expected_plan_version"
+        - "priority"
+      title: "OrderPriorityPatchRequest"
+      type: "object"
+    OrderResponse:
+      additionalProperties: false
+      description: "Order wire summary."
+      properties:
+        id:
+          format: "uuid"
+          title: "Id"
+          type: "string"
+        store_id:
+          format: "uuid"
+          title: "Store Id"
+          type: "string"
+        customer_location:
+          $ref: "#/components/schemas/GeoJSONPointDTO"
+        created_at:
+          format: "date-time"
+          title: "Created At"
+          type: "string"
+        ready_at:
+          format: "date-time"
+          title: "Ready At"
+          type: "string"
+        promised_by:
+          format: "date-time"
+          title: "Promised By"
+          type: "string"
+        items:
+          items:
+            $ref: "#/components/schemas/OrderItemDTO"
+          title: "Items"
+          type: "array"
+        weight_g:
+          exclusiveMinimum: 0
+          title: "Weight G"
+          type: "integer"
+        status:
+          $ref: "#/components/schemas/OrderStatus"
+        priority:
+          exclusiveMinimum: 0
+          title: "Priority"
+          type: "integer"
+      required:
+        - "id"
+        - "store_id"
+        - "customer_location"
+        - "created_at"
+        - "ready_at"
+        - "promised_by"
+        - "items"
+        - "weight_g"
+        - "status"
+        - "priority"
+      title: "OrderResponse"
+      type: "object"
+    OrderStatus:
+      description: "Order lifecycle states."
+      enum:
+        - "created"
+        - "accepted"
+        - "picked_up"
+        - "delivered"
+        - "cancelled"
+      title: "OrderStatus"
+      type: "string"
+    PlanCurrentResponse:
+      additionalProperties: false
+      description: "Response for GET /api/v1/plan/current."
+      properties:
+        status:
+          enum:
+            - "no_plan"
+            - "queued"
+            - "running"
+            - "succeeded"
+            - "degraded"
+            - "failed"
+          title: "Status"
+          type: "string"
+        server_time:
+          format: "date-time"
+          title: "Server Time"
+          type: "string"
+        plan:
+          anyOf:
+            - $ref: "#/components/schemas/PlanSummaryDTO"
+            - type: "null"
+          default: null
+      required:
+        - "status"
+        - "server_time"
+      title: "PlanCurrentResponse"
+      type: "object"
+    PlanStatus:
+      description: "Dispatch plan and job execution states."
+      enum:
+        - "queued"
+        - "running"
+        - "succeeded"
+        - "degraded"
+        - "failed"
+      title: "PlanStatus"
+      type: "string"
+    PlanSummaryDTO:
+      additionalProperties: false
+      description: "Published immutable plan DTO."
+      properties:
+        id:
+          format: "uuid"
+          title: "Id"
+          type: "string"
+        store_id:
+          format: "uuid"
+          title: "Store Id"
+          type: "string"
+        version:
+          exclusiveMinimum: 0
+          title: "Version"
+          type: "integer"
+        created_at:
+          format: "date-time"
+          title: "Created At"
+          type: "string"
+        trigger:
+          $ref: "#/components/schemas/TriggerType"
+        status:
+          $ref: "#/components/schemas/PlanStatus"
+        degraded:
+          title: "Degraded"
+          type: "boolean"
+        degraded_reason:
+          anyOf:
+            - $ref: "#/components/schemas/DegradedReason"
+            - type: "null"
+          default: null
+        solver_name:
+          title: "Solver Name"
+          type: "string"
+        solver_time_ms:
+          minimum: 0
+          title: "Solver Time Ms"
+          type: "integer"
+        input_event_watermark:
+          minimum: 0
+          title: "Input Event Watermark"
+          type: "integer"
+        objective:
+          anyOf:
+            - $ref: "#/components/schemas/ObjectiveBreakdownDTO"
+            - type: "null"
+          default: null
+        assignments:
+          items:
+            $ref: "#/components/schemas/AssignmentDTO"
+          title: "Assignments"
+          type: "array"
+        unassigned_orders:
+          items:
+            $ref: "#/components/schemas/UnassignedOrderDTO"
+          title: "Unassigned Orders"
+          type: "array"
+      required:
+        - "id"
+        - "store_id"
+        - "version"
+        - "created_at"
+        - "trigger"
+        - "status"
+        - "degraded"
+        - "solver_name"
+        - "solver_time_ms"
+        - "input_event_watermark"
+        - "assignments"
+        - "unassigned_orders"
+      title: "PlanSummaryDTO"
+      type: "object"
+    ProblemDetails:
+      additionalProperties: false
+      description: "RFC 7807 error response body."
+      properties:
+        type:
+          default: "about:blank"
+          title: "Type"
+          type: "string"
+        title:
+          title: "Title"
+          type: "string"
+        status:
+          exclusiveMinimum: 0
+          title: "Status"
+          type: "integer"
+        detail:
+          title: "Detail"
+          type: "string"
+        code:
+          title: "Code"
+          type: "string"
+        request_id:
+          format: "uuid"
+          title: "Request Id"
+          type: "string"
+        errors:
+          items:
+            $ref: "#/components/schemas/FieldError"
+          title: "Errors"
+          type: "array"
+      required:
+        - "title"
+        - "status"
+        - "detail"
+        - "code"
+        - "request_id"
+      title: "ProblemDetails"
+      type: "object"
+    ReadinessResponse:
+      additionalProperties: false
+      description: "Readiness probe response reporting dependency status."
+      properties:
+        status:
+          enum:
+            - "ready"
+            - "not_ready"
+          title: "Status"
+          type: "string"
+        database:
+          enum:
+            - "ok"
+            - "unavailable"
+          title: "Database"
+          type: "string"
+        worker_queue:
+          enum:
+            - "ok"
+            - "degraded"
+            - "unavailable"
+          title: "Worker Queue"
+          type: "string"
+      required:
+        - "status"
+        - "database"
+        - "worker_queue"
+      title: "ReadinessResponse"
+      type: "object"
+    ReplanAcceptedResponse:
+      additionalProperties: false
+      description: "Async 202 response when a re-plan job is queued."
+      properties:
+        job_id:
+          format: "uuid"
+          title: "Job Id"
+          type: "string"
+        status:
+          $ref: "#/components/schemas/PlanStatus"
+        store_id:
+          format: "uuid"
+          title: "Store Id"
+          type: "string"
+        expected_plan_version:
+          anyOf:
+            - minimum: 0
+              type: "integer"
+            - type: "null"
+          default: null
+          title: "Expected Plan Version"
+      required:
+        - "job_id"
+        - "status"
+        - "store_id"
+      title: "ReplanAcceptedResponse"
+      type: "object"
+    ReplanRequest:
+      additionalProperties: false
+      description: "Request body for POST /api/v1/plan/replan."
+      properties:
+        store_id:
+          format: "uuid"
+          title: "Store Id"
+          type: "string"
+        trigger:
+          $ref: "#/components/schemas/TriggerType"
+          default: "manual_replan"
+        expected_plan_version:
+          anyOf:
+            - minimum: 0
+              type: "integer"
+            - type: "null"
+          default: null
+          title: "Expected Plan Version"
+      required:
+        - "store_id"
+      title: "ReplanRequest"
+      type: "object"
+    RiderAvailabilityRequest:
+      additionalProperties: false
+      description: "Request body for POST /api/v1/riders/{rider_id}/availability."
+      properties:
+        expected_plan_version:
+          minimum: 0
+          title: "Expected Plan Version"
+          type: "integer"
+        status:
+          enum:
+            - "available"
+            - "unavailable"
+          title: "Status"
+          type: "string"
+        unavailable_until:
+          anyOf:
+            - format: "date-time"
+              type: "string"
+            - type: "null"
+          default: null
+          title: "Unavailable Until"
+        reason:
+          anyOf:
+            - maxLength: 256
+              type: "string"
+            - type: "null"
+          default: null
+          title: "Reason"
+      required:
+        - "expected_plan_version"
+        - "status"
+      title: "RiderAvailabilityRequest"
+      type: "object"
+    RiderCapacityDTO:
+      additionalProperties: false
+      description: "P02 frozen rider capacity wire representation."
+      properties:
+        max_orders:
+          exclusiveMinimum: 0
+          title: "Max Orders"
+          type: "integer"
+        max_weight_g:
+          exclusiveMinimum: 0
+          title: "Max Weight G"
+          type: "integer"
+      required:
+        - "max_orders"
+        - "max_weight_g"
+      title: "RiderCapacityDTO"
+      type: "object"
+    RiderCapacityPatchRequest:
+      additionalProperties: false
+      description: "Request body for PATCH /api/v1/riders/{rider_id}/capacity."
+      properties:
+        expected_plan_version:
+          minimum: 0
+          title: "Expected Plan Version"
+          type: "integer"
+        capacity:
+          $ref: "#/components/schemas/RiderCapacityDTO"
+      required:
+        - "expected_plan_version"
+        - "capacity"
+      title: "RiderCapacityPatchRequest"
+      type: "object"
+    RiderListResponse:
+      additionalProperties: false
+      description: "Cursor-paginated list of riders."
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/RiderResponse"
+          title: "Items"
+          type: "array"
+        next_cursor:
+          anyOf:
+            - type: "string"
+            - type: "null"
+          default: null
+          title: "Next Cursor"
+      required:
+        - "items"
+      title: "RiderListResponse"
+      type: "object"
+    RiderResponse:
+      additionalProperties: false
+      description: "Rider projection DTO."
+      properties:
+        id:
+          format: "uuid"
+          title: "Id"
+          type: "string"
+        store_id:
+          format: "uuid"
+          title: "Store Id"
+          type: "string"
+        vehicle_type:
+          $ref: "#/components/schemas/VehicleType"
+        capacity:
+          $ref: "#/components/schemas/RiderCapacityDTO"
+        shift_start:
+          format: "date-time"
+          title: "Shift Start"
+          type: "string"
+        shift_end:
+          format: "date-time"
+          title: "Shift End"
+          type: "string"
+        status:
+          $ref: "#/components/schemas/RiderStatus"
+        is_busy:
+          default: false
+          title: "Is Busy"
+          type: "boolean"
+        active_orders_count:
+          default: 0
+          minimum: 0
+          title: "Active Orders Count"
+          type: "integer"
+        active_weight_g:
+          default: 0
+          minimum: 0
+          title: "Active Weight G"
+          type: "integer"
+        current_location:
+          $ref: "#/components/schemas/GeoJSONPointDTO"
+        active_plan_id:
+          anyOf:
+            - format: "uuid"
+              type: "string"
+            - type: "null"
+          default: null
+          title: "Active Plan Id"
+        location_updated_at:
+          anyOf:
+            - format: "date-time"
+              type: "string"
+            - type: "null"
+          default: null
+          title: "Location Updated At"
+      required:
+        - "id"
+        - "store_id"
+        - "vehicle_type"
+        - "capacity"
+        - "shift_start"
+        - "shift_end"
+        - "status"
+        - "current_location"
+      title: "RiderResponse"
+      type: "object"
+    RiderStatus:
+      description: "Persisted operational rider status ('busy' is derived, never persisted)."
+      enum:
+        - "available"
+        - "unavailable"
+        - "offline"
+      title: "RiderStatus"
+      type: "string"
+    SSEEventData:
+      additionalProperties: false
+      description: "JSON payload carried by GET /api/v1/stream events."
+      properties:
+        schema_version:
+          const: 1
+          default: 1
+          title: "Schema Version"
+          type: "integer"
+        event_type:
+          title: "Event Type"
+          type: "string"
+        occurred_at:
+          format: "date-time"
+          title: "Occurred At"
+          type: "string"
+        store_id:
+          anyOf:
+            - format: "uuid"
+              type: "string"
+            - type: "null"
+          default: null
+          title: "Store Id"
+        resource_id:
+          anyOf:
+            - format: "uuid"
+              type: "string"
+            - type: "null"
+          default: null
+          title: "Resource Id"
+        plan_version:
+          anyOf:
+            - exclusiveMinimum: 0
+              type: "integer"
+            - type: "null"
+          default: null
+          title: "Plan Version"
+        job_id:
+          anyOf:
+            - format: "uuid"
+              type: "string"
+            - type: "null"
+          default: null
+          title: "Job Id"
+      required:
+        - "event_type"
+        - "occurred_at"
+      title: "SSEEventData"
+      type: "object"
+    TriggerType:
+      description: "Events that can trigger a dispatch plan calculation."
+      enum:
+        - "scheduled"
+        - "order_ingested"
+        - "rider_unavailable"
+        - "order_cancelled"
+        - "manual_replan"
+        - "copilot_confirmed"
+        - "simulator"
+      title: "TriggerType"
+      type: "string"
+    UnassignedOrderDTO:
+      additionalProperties: false
+      description: "Unassigned order entry in a published plan."
+      properties:
+        order_id:
+          format: "uuid"
+          title: "Order Id"
+          type: "string"
+        reason_code:
+          title: "Reason Code"
+          type: "string"
+        detail:
+          title: "Detail"
+          type: "string"
+      required:
+        - "order_id"
+        - "reason_code"
+        - "detail"
+      title: "UnassignedOrderDTO"
+      type: "object"
+    UserRole:
+      description: "Application authorization roles."
+      enum:
+        - "viewer"
+        - "dispatcher"
+        - "admin"
+      title: "UserRole"
+      type: "string"
+    VehicleType:
+      description: "Supported delivery fleet vehicle types."
+      enum:
+        - "scooter"
+        - "motorbike"
+        - "bicycle"
+        - "car"
+      title: "VehicleType"
+      type: "string"

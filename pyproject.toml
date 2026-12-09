@@ -1,0 +1,69 @@
+[project]
+name = "dispatchiq"
+version = "0.1.0"
+description = "DispatchIQ quick-commerce demand forecasting, dynamic dispatch optimization, and operations copilot"
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+dependencies = []
+
+[dependency-groups]
+dev = [
+  "mypy>=1.13,<2",
+  "pytest>=8.3,<9",
+  "ruff>=0.8,<1",
+]
+
+[tool.uv.workspace]
+members = [
+  "apps/api",
+  "apps/worker",
+  "apps/simulator",
+  "apps/copilot_gateway",
+  "packages/core",
+  "packages/persistence",
+  "packages/optimizer",
+  "packages/forecasting",
+]
+
+[tool.uv.sources]
+dispatchiq-core = { workspace = true }
+dispatchiq-persistence = { workspace = true }
+dispatchiq-optimizer = { workspace = true }
+dispatchiq-forecasting = { workspace = true }
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+warn_return_any = true
+warn_unused_configs = true
+explicit_package_bases = true
+mypy_path = [
+  "packages/core/src",
+  "packages/persistence/src",
+  "packages/optimizer/src",
+  "packages/forecasting/src",
+  "apps/api/src",
+  "apps/worker/src",
+  "apps/simulator/src",
+  "apps/copilot_gateway/src",
+]
+
+[tool.pytest.ini_options]
+testpaths = [
+  "packages/core/tests",
+  "packages/persistence/tests",
+  "packages/optimizer/tests",
+  "packages/forecasting/tests",
+  "apps/api/tests",
+  "apps/worker/tests",
+  "apps/simulator/tests",
+  "apps/copilot_gateway/tests",
+]
+addopts = "-q"

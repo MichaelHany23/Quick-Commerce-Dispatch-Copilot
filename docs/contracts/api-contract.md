@@ -40,10 +40,10 @@ Use HTTP semantics consistently: `400` malformed request, `401` unauthenticated,
 | `POST /api/v1/plan/replan` | idempotency key, store/scope, trigger, expected version (nullable only when no plan exists) | `202` with job ID; never waits for solver completion |
 | `GET /api/v1/jobs/{job_id}` | job ID | queued/running/succeeded/degraded/failed state and resulting plan reference when available |
 | `GET /api/v1/kpis` | time range, store, optional plan version | KPI values with numerator/denominator and freshness metadata; empty range is `no_data`, not zero-filled |
-| `GET /api/v1/stream` | store, optional `Last-Event-ID` | SSE with stable `id`, event name, JSON data, and heartbeat; supports resume or explicit expired-cursor response |
+| `GET /api/v1/stream` | store, optional `Last-Event-ID` | SSE with stable monotonic numeric `id`, event name, JSON data, and heartbeat; supports 24h replay or returns `410 Gone` (`sse_cursor_expired`) to trigger snapshot reload + 5s polling fallback (ADR-006) |
 | `GET /api/v1/forecast` | zone/store, start, horizon | forecast buckets, intervals, model version, generated/freshness status |
 | `POST /api/v1/riders/{id}/availability` | idempotency key, expected plan version, target status (`available` or `unavailable`), optional unavailable-until/reason | confirmed state change, event and audit record; requires dispatcher; rider cannot be manually set `offline` |
-| `PATCH /api/v1/riders/{id}/capacity` | idempotency key, expected plan version, `capacity` in the exact unit/meaning frozen by P02 | validated result; requires dispatcher; must not invalidate picked-up load |
+| `PATCH /api/v1/riders/{id}/capacity` | idempotency key, expected plan version, `capacity` (`{max_orders, max_weight_g}`, both positive ints frozen by P02) | validated result; requires dispatcher; must not invalidate picked-up load |
 | `PATCH /api/v1/orders/{id}/priority` | idempotency key, expected plan version, priority | validated result; requires dispatcher |
 | `GET /api/v1/scenarios` | cursor and filters | saved scenario summaries |
 | `POST /api/v1/scenarios/run` | scenario inputs and base plan version | `202` job; works on a copy and cannot mutate live state |

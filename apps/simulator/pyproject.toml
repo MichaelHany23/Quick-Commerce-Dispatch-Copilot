@@ -1,0 +1,16 @@
+[build-system]
+requires = ["hatchling>=1.26,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dispatchiq-simulator"
+version = "0.1.0"
+description = "Deterministic Greater Cairo order, rider, and event simulator for DispatchIQ"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+  "dispatchiq-core",
+  "dispatchiq-persistence",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dispatchiq_simulator"]
