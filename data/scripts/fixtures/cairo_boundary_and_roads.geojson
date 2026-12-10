@@ -1,0 +1,38 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"role": "boundary"},
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[31.2, 30.0], [31.3, 30.0], [31.3, 30.1], [31.2, 30.1], [31.2, 30.0]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {"role": "node", "node_id": "west"},
+      "geometry": {"type": "Point", "coordinates": [31.21, 30.01]}
+    },
+    {
+      "type": "Feature",
+      "properties": {"role": "node", "node_id": "center"},
+      "geometry": {"type": "Point", "coordinates": [31.25, 30.05]}
+    },
+    {
+      "type": "Feature",
+      "properties": {"role": "node", "node_id": "east"},
+      "geometry": {"type": "Point", "coordinates": [31.29, 30.09]}
+    },
+    {
+      "type": "Feature",
+      "properties": {"role": "road", "from": "west", "to": "center"},
+      "geometry": {"type": "LineString", "coordinates": [[31.21, 30.01], [31.25, 30.05]]}
+    },
+    {
+      "type": "Feature",
+      "properties": {"role": "road", "from": "center", "to": "east"},
+      "geometry": {"type": "LineString", "coordinates": [[31.25, 30.05], [31.29, 30.09]]}
+    }
+  ]
+}

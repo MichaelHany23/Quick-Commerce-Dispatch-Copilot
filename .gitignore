@@ -34,6 +34,7 @@ data/processed/**
 !data/processed/.gitkeep
 data/manifests/*
 !data/manifests/.gitkeep
+!data/manifests/*.json
 data/benchmarks/generated/**
 data/models/**
 mlruns/
