@@ -1,0 +1,267 @@
+{
+  "boundary": {
+    "coordinate_order": "[longitude, latitude]",
+    "crs": "EPSG:4326",
+    "relation_id": 4103336,
+    "relation_timestamp": "2026-10-27T16:02:18Z",
+    "relation_version": 27,
+    "scope": "Cairo Governorate only",
+    "tags": {
+      "ISO3166-2": "EG-C",
+      "admin_level": "4",
+      "alt_name:ar": "\u0645\u062d\u0627\u0641\u0638\u0629 \u0627\u0644\u0642\u0627\u0647\u0631\u0629",
+      "alt_name:de": "Gouvernement al-Qahira",
+      "alt_name:en": "Cairo Governorate",
+      "alt_name:es": "Gobernaci\u00f3n de El Cairo",
+      "alt_name:fr": "Gouvernorat du Caire",
+      "alt_name:hr": "Guvernat Kairo",
+      "alt_name:lt": "Kairo muchafaza",
+      "alt_name:ru": "\u041a\u0430\u0438\u0440 (\u043c\u0443\u0445\u0430\u0444\u0430\u0437\u0430)",
+      "alt_name:tr": "Kahire ili",
+      "alt_name:uk": "\u0433\u0443\u0431\u0435\u0440\u043d\u0430\u0442\u043e\u0440\u0441\u0442\u0432\u043e \u041a\u0430\u0457\u0440",
+      "alt_name:ur": "\u0645\u062d\u0627\u0641\u0638\u06c1 \u0642\u0627\u06c1\u0631\u06c1",
+      "alt_name:zh": "\u5f00\u7f57\u7701",
+      "boundary": "administrative",
+      "name": "\u0627\u0644\u0642\u0627\u0647\u0631\u0629",
+      "name:ar": "\u0627\u0644\u0642\u0627\u0647\u0631\u0629",
+      "name:arz": "\u0645\u062d\u0627\u0641\u0638\u0629 \u0627\u0644\u0642\u0627\u0647\u0631\u0647",
+      "name:az": "Qahir\u0259",
+      "name:azb": "\u0642\u0627\u0647\u0631\u0647 \u0627\u0648\u0633\u062a\u0627\u0646\u06cc",
+      "name:be": "\u041a\u0430\u0456\u0440",
+      "name:be-tarask": "\u041a\u0430\u0456\u0440",
+      "name:bg": "\u041a\u0430\u0439\u0440\u043e",
+      "name:br": "Kaero",
+      "name:bs": "Kairo",
+      "name:ca": "Governaci\u00f3 del Caire",
+      "name:ceb": "Mu\u1e29\u0101faz\u0327at al Q\u0101hirah",
+      "name:crh": "Qaire",
+      "name:cs": "K\u00e1hira",
+      "name:da": "Al Qahirah",
+      "name:de": "Kairo",
+      "name:el": "\u039a\u03c5\u03b2\u03b5\u03c1\u03bd\u03b5\u03af\u03bf \u039a\u03b1\u0390\u03c1\u03bf\u03c5",
+      "name:en": "Cairo",
+      "name:eo": "Provinco Kairo",
+      "name:es": "El Cairo",
+      "name:fa": "\u0627\u0633\u062a\u0627\u0646 \u0642\u0627\u0647\u0631\u0647",
+      "name:fi": "Kairon kuvernementti",
+      "name:fr": "Caire",
+      "name:he": "\u05e7\u05d4\u05d9\u05e8",
+      "name:hi": "\u0915\u093c\u093e\u0939\u093f\u0930\u093e \u092e\u0941\u0939\u093e\u092b\u093c\u091c\u093c\u093e\u0939",
+      "name:hr": "Kairo",
+      "name:hu": "Kair\u00f3",
+      "name:hy": "\u053f\u0561\u0570\u056b\u0580\u0565",
+      "name:id": "Kegubernuran Al Qahirah",
+      "name:it": "Governatorato del Cairo",
+      "name:ja": "\u30ab\u30a4\u30ed\u770c",
+      "name:ka": "\u10d9\u10d0\u10d8\u10e0\u10dd\u10e1 \u10db\u10e3\u10f0\u10d0\u10e4\u10d0\u10d6\u10d0",
+      "name:ko": "\uce74\uc774\ub85c\uc8fc",
+      "name:la": "Cairus",
+      "name:lt": "Kairo",
+      "name:lv": "Kairas muh\u0101faza",
+      "name:nan": "Cairo S\u00e9ng",
+      "name:nl": "Ca\u00efro",
+      "name:nn": "Kairo",
+      "name:no": "Kairo",
+      "name:pl": "Kair",
+      "name:pnb": "\u0635\u0648\u0628\u06c1 \u0642\u0627\u06c1\u0631\u06c1",
+      "name:pt": "Cairo",
+      "name:ro": "Guvernoratul Cairo",
+      "name:ru": "\u041a\u0430\u0438\u0440",
+      "name:sco": "Cairo",
+      "name:sh": "Kairo",
+      "name:sk": "Guvernor\u00e1t K\u00e1hira",
+      "name:sl": "Kairo",
+      "name:sr": "\u041a\u0430\u0438\u0440\u043e",
+      "name:sv": "Kairo",
+      "name:sw": "Mkoa wa Kairo",
+      "name:tg": "\u0412\u0438\u043b\u043e\u044f\u0442\u0438 \u049a\u043e\u04b3\u0438\u0440\u0430",
+      "name:tr": "Kahire",
+      "name:uk": "\u041c\u0443\u0445\u0430\u0444\u0430\u0437\u0430 \u041a\u0430\u0457\u0440",
+      "name:ur": "\u0642\u0627\u06c1\u0631\u06c1",
+      "name:vec": "Goernor\u00e0 de El Cairo",
+      "name:vi": "Cairo",
+      "name:war": "Cairo",
+      "name:wuu": "\u5f00\u7f57\u7701",
+      "name:yi": "\u05e7\u05d9\u05d9\u05e8\u05d0",
+      "name:zh": "\u5f00\u7f57",
+      "name:zh-Hans": "\u5f00\u7f57",
+      "name:zh-Hant": "\u958b\u7f85",
+      "name:zu": "Cairo Governorate",
+      "type": "boundary",
+      "wikidata": "Q30805",
+      "wikipedia": "ar:\u0645\u062d\u0627\u0641\u0638\u0629 \u0627\u0644\u0642\u0627\u0647\u0631\u0629"
+    }
+  },
+  "build": {
+    "clipping_strategy": "osmium extract --strategy=smart",
+    "command_profile": "standard OSRM car.lua",
+    "osmium_version": "osmium version 1.19.1",
+    "osrm": {
+      "algorithm": "MLD",
+      "artifact_bytes": 208240148,
+      "artifact_count": 26,
+      "artifacts": [
+        {
+          "path": "cairo.osrm.cell_metrics",
+          "sha256": "7f49948f195cc0cd735b3174e964fe95f582fcb556643c937e2bc77f5966c97a",
+          "size_bytes": 50377728
+        },
+        {
+          "path": "cairo.osrm.cells",
+          "sha256": "7e68d41eb95f1e7435e79a67b62e72d7b4d5835bd8337d2e9ec56c4bac9624be",
+          "size_bytes": 483840
+        },
+        {
+          "path": "cairo.osrm.cnbg",
+          "sha256": "c3be3de635eb5710489a286f29bc3d9867403ce49124bcf76f6ec49791718d32",
+          "size_bytes": 5159424
+        },
+        {
+          "path": "cairo.osrm.cnbg_to_ebg",
+          "sha256": "167f91b68973afe8af77152ee000664092d7ae97ab54b8b0f3edad83fb0a6002",
+          "size_bytes": 5159424
+        },
+        {
+          "path": "cairo.osrm.datasource_names",
+          "sha256": "82d392d82f328d7df0d45cccd223aaa9964a4071bbb6174e0a90969112653d7a",
+          "size_bytes": 69632
+        },
+        {
+          "path": "cairo.osrm.ebg",
+          "sha256": "2f8761e2d6617e09b499fb4e62c57bd10477ba199d10bb5503a82f475763d9ed",
+          "size_bytes": 23932928
+        },
+        {
+          "path": "cairo.osrm.ebg_nodes",
+          "sha256": "33f6f3d946893f9d7a4bbeeb76186a66938a41ebd5b0f83edd7b24cefc89ce13",
+          "size_bytes": 6565376
+        },
+        {
+          "path": "cairo.osrm.edges",
+          "sha256": "7550d9c93941c429fb100dadd49b0932fc40a7cda4ef5389ff43ad7c6153aa31",
+          "size_bytes": 6992384
+        },
+        {
+          "path": "cairo.osrm.enw",
+          "sha256": "f4d2fcab9f492548fb3b01aded0245ef02c24e06b2b28f5e6eb2c6af0aef2d7d",
+          "size_bytes": 6391808
+        },
+        {
+          "path": "cairo.osrm.fileIndex",
+          "sha256": "be8de7ae55f82a3f561b6b2eda0444cfd0539d3da3f85974804cfa4a036007d2",
+          "size_bytes": 19312660
+        },
+        {
+          "path": "cairo.osrm.geometry",
+          "sha256": "22651ff3dccb792eab96ce9ee891aaac4020daac09d3ee33c6db80a3a020984c",
+          "size_bytes": 23204352
+        },
+        {
+          "path": "cairo.osrm.icd",
+          "sha256": "ffa6bb078e48a75186fd259616b9cc162ba01974b9ed116b7fc6c8eca259c1d3",
+          "size_bytes": 3542016
+        },
+        {
+          "path": "cairo.osrm.maneuver_overrides",
+          "sha256": "c88866e5bd042297309db4f53ecee518e96104f892e2561e31f0b3c6a32acf66",
+          "size_bytes": 5120
+        },
+        {
+          "path": "cairo.osrm.mldgr",
+          "sha256": "ee89fe254339763fcd5fe021b4b071f7c279e3b4e820f8d36323e69b12917f90",
+          "size_bytes": 25259008
+        },
+        {
+          "path": "cairo.osrm.names",
+          "sha256": "6029080f3fdda9c533f56b5ee67e84c20ac7954134ab7b30ff4f6f8610918740",
+          "size_bytes": 729088
+        },
+        {
+          "path": "cairo.osrm.nbg_nodes",
+          "sha256": "73b2f7171f2e1dc5f5367e135f6352eb8bd2ab1f31dfd13476f757d11693e0df",
+          "size_bytes": 10722816
+        },
+        {
+          "path": "cairo.osrm.partition",
+          "sha256": "09d705a85be579d1788d578c322e197fb24948425a4287d167dd34c19337866b",
+          "size_bytes": 4264448
+        },
+        {
+          "path": "cairo.osrm.properties",
+          "sha256": "96587d2c07919820791e152d2f4381c055b6562040b24b7727889712db7ad1aa",
+          "size_bytes": 6144
+        },
+        {
+          "path": "cairo.osrm.ramIndex",
+          "sha256": "ba9453f1f9bb5faabfa5b8fa5bc99f324abc54302a1062510323d7f0f8e7082b",
+          "size_bytes": 82944
+        },
+        {
+          "path": "cairo.osrm.restrictions",
+          "sha256": "f43d02400063bf466e8284f52a5db6687e35786d601958277b3b422aa441902a",
+          "size_bytes": 4096
+        },
+        {
+          "path": "cairo.osrm.timestamp",
+          "sha256": "ade4c561c8b90dacce49b0ba41b388bb621ff98bf87b0c3f2ab6e38da50d0425",
+          "size_bytes": 3584
+        },
+        {
+          "path": "cairo.osrm.tld",
+          "sha256": "2210a96d26c41e4c6af257c6c61756e0616e4d8ba82820b78a73efb57cc58990",
+          "size_bytes": 3584
+        },
+        {
+          "path": "cairo.osrm.tls",
+          "sha256": "c90b5a5776697eab85b7b3f9847b4a5c64fb7526427b65fbe39645f196ec6203",
+          "size_bytes": 5632
+        },
+        {
+          "path": "cairo.osrm.turn_duration_penalties",
+          "sha256": "c6997cc0e62ef6117d87fa690409984d126d348d44e3f5aa8375e5f881b8ed0a",
+          "size_bytes": 1997824
+        },
+        {
+          "path": "cairo.osrm.turn_penalties_index",
+          "sha256": "d16028714f7b6c79ff4cff26f7f8f21c9976f5701857702b915d7e5ccf8990df",
+          "size_bytes": 11966464
+        },
+        {
+          "path": "cairo.osrm.turn_weight_penalties",
+          "sha256": "a413de6899157ecd73fe43791f9b0d8a7eeb45ec5a638c64a0de6522063957e5",
+          "size_bytes": 1997824
+        }
+      ],
+      "docker": {
+        "digest": "sha256:c53c629d79d3fac136d86662786061f8a6a5a64a76701755614e5819d241dbb3",
+        "enabled": true,
+        "image": "ghcr.io/project-osrm/osrm-backend:v5.27.0",
+        "image_ref": "ghcr.io/project-osrm/osrm-backend@sha256:c53c629d79d3fac136d86662786061f8a6a5a64a76701755614e5819d241dbb3",
+        "profile_path": "/opt/car.lua"
+      },
+      "graph_summary": {
+        "artifact_bytes": 208240148,
+        "artifact_count": 26,
+        "partitioned_customized": true,
+        "required_mld_files_present": true,
+        "routed_load_check": "osrm-routed --algorithm MLD --trial passed"
+      },
+      "profile": "car",
+      "profile_sha256": "cb3df0546318665609606b746a1297f3d65ca3c2ff825f8a6f3c57247d86a2d3",
+      "version": "v5.27.0"
+    }
+  },
+  "manifest_schema_version": 1,
+  "source": {
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "extract_sha256": "86b8022726df5b34675e8760156adb5638bc5a9d7d0632843f0473a61d8adcf9",
+    "geofabrik_last_modified": "2026-12-09T23:57:36+00:00",
+    "license": "Open Database License (ODbL) v1.0",
+    "name": "Geofabrik Egypt OSM extract",
+    "replication_sequence_number": "4987",
+    "replication_timestamp": "2026-12-09T21:20:55+00:00",
+    "retrieved_at": "2026-12-12T11:01:30.184175+00:00",
+    "snapshot_timestamp": "2026-12-09T21:20:55+00:00",
+    "url": "https://download.geofabrik.de/africa/egypt/egypt-latest.osm.pbf"
+  }
+}

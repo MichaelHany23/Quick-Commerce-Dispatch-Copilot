@@ -18,8 +18,13 @@ jobs:
         uses: astral-sh/setup-uv@v6
         with:
           version: 0.10.11
-          python-version-file: .python-version
+          version-file: .python-version
           enable-cache: true
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.10.0
 
       - name: Set up Node
         uses: actions/setup-node@v4
