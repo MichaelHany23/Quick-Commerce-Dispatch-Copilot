@@ -166,9 +166,9 @@ def _point_on_segment(
     start: tuple[float, float],
     end: tuple[float, float],
 ) -> bool:
-    cross = (point[1] - start[1]) * (end[0] - start[0]) - (
-        point[0] - start[0]
-    ) * (end[1] - start[1])
+    cross = (point[1] - start[1]) * (end[0] - start[0]) - (point[0] - start[0]) * (
+        end[1] - start[1]
+    )
     if not math.isclose(cross, 0.0, abs_tol=1e-10):
         return False
     return (
@@ -187,9 +187,9 @@ def _ring_contains(point: tuple[float, float], coordinates: Any) -> bool:
         if _point_on_segment(point, start, end):
             return True
         if (start[1] > point[1]) != (end[1] > point[1]):
-            intersection_x = start[0] + (point[1] - start[1]) * (
-                end[0] - start[0]
-            ) / (end[1] - start[1])
+            intersection_x = start[0] + (point[1] - start[1]) * (end[0] - start[0]) / (
+                end[1] - start[1]
+            )
             if point[0] < intersection_x:
                 inside = not inside
     return inside
@@ -314,8 +314,7 @@ def _relation_feature(
             geometry.get("type") in {"Polygon", "MultiPolygon"}
             and all(properties.get(key) == value for key, value in APPROVED_RELATION_TAGS.items())
             and all(
-                relation_tags.get(key) == value
-                for key, value in APPROVED_RELATION_TAGS.items()
+                relation_tags.get(key) == value for key, value in APPROVED_RELATION_TAGS.items()
             )
         ):
             matches.append(feature)
@@ -375,7 +374,6 @@ def _extract_pbf_metadata(osmium: str, input_path: Path) -> dict[str, str]:
     if replication_timestamp:
         metadata["replication_timestamp"] = _parse_aware_timestamp(replication_timestamp)
     return metadata
-
 
 
 def _docker_available(docker: str = "docker") -> bool:

@@ -155,14 +155,10 @@ class BoundaryAndGraphTests(unittest.TestCase):
         self.assertEqual(metadata["snapshot_timestamp"], "2026-12-09T21:20:55+00:00")
         self.assertEqual(metadata["replication_sequence_number"], "4987")
         self.assertEqual(metadata["replication_timestamp"], "2026-12-09T21:20:55+00:00")
-        mock_run.assert_called_once_with(
-            ["osmium", "fileinfo", "-e", "egypt.osm.pbf"]
-        )
+        mock_run.assert_called_once_with(["osmium", "fileinfo", "-e", "egypt.osm.pbf"])
 
     @patch("data.scripts.build_routing_asset._run")
-    def test_pbf_header_without_snapshot_timestamp_fails(
-        self, mock_run: MagicMock
-    ) -> None:
+    def test_pbf_header_without_snapshot_timestamp_fails(self, mock_run: MagicMock) -> None:
         mock_run.return_value = subprocess.CompletedProcess(
             args=["osmium", "fileinfo"],
             returncode=0,
@@ -287,9 +283,7 @@ class DockerModeTests(unittest.TestCase):
 
         def fake_run(command: list[str]) -> subprocess.CompletedProcess[str]:
             command_holder.append(list(command))
-            return subprocess.CompletedProcess(
-                args=command, returncode=0, stdout="", stderr=""
-            )
+            return subprocess.CompletedProcess(args=command, returncode=0, stdout="", stderr="")
 
         with patch("data.scripts.build_routing_asset._run", side_effect=fake_run):
             _run_docker_osrm(
