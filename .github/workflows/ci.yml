@@ -45,5 +45,24 @@ jobs:
       - name: Lint and type-check
         run: make lint
 
+      - name: Start PostGIS test database
+        run: |
+          make db-up
+          ready=0
+          for attempt in $(seq 1 30); do
+            if docker compose -f infra/docker/compose.yaml exec -T db pg_isready \
+              -h 127.0.0.1 -p 5432 -U dispatchiq -d dispatchiq; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            docker compose -f infra/docker/compose.yaml logs db
+            echo "PostGIS did not become ready for TCP connections" >&2
+            exit 1
+          fi
+          docker compose -f infra/docker/compose.yaml exec -T db createdb -U dispatchiq dispatchiq_test
+
       - name: Run tests
         run: make test

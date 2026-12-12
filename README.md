@@ -195,7 +195,7 @@ corepack pnpm test
 
 ### Continuous Integration
 
-The GitHub Actions workflow in [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs on pushes and pull requests. It installs the Python version from `.python-version`, pnpm `10.10.0` from the root `package.json`, and Node `24`; then it runs `make setup`, validates the Compose configuration, and runs `make lint` and `make test`.
+The GitHub Actions workflow in [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs on pushes and pull requests. It installs the Python version from `.python-version`, pnpm `10.10.0` from the root `package.json`, and Node `24`; then it runs `make setup`, validates the Compose configuration, and runs `make lint`. Before `make test`, CI starts the local PostGIS service and creates the dedicated `dispatchiq_test` database used by persistence integration tests.
 
 ### Local Database (P03)
 
