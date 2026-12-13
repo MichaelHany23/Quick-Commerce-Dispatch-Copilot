@@ -653,7 +653,8 @@ Add a documented, repeatable script to download or accept the chosen licensed Ca
 
 **D03 — Shared geo/time/validation utilities**  
 **Owner:** core agent. **Dependencies:** P02, D01.  
-Implement coordinate and Greater Cairo bounds validation, snapping interface with an explicit 150 m maximum, UTC parsing/display through `zoneinfo` and `Africa/Cairo`, H3 zone conversion at the selected resolution, and positive capacity/weight/time-window checks. Keep routing-engine calls behind a typed interface.  
+Implement coordinate and initial Cairo Governorate bounds validation (per ADR-003; not full Greater Cairo), snapping interface with an explicit 150 m maximum, UTC parsing/display through `zoneinfo` and `Africa/Cairo`, H3 zone conversion at the selected resolution, and positive capacity/weight/time-window checks. Bounds must be explicitly configured; do not hard-code an approximate extent. Keep routing-engine calls behind a typed interface.
+
 **Acceptance:** unit and boundary tests cover swapped/out-of-bounds coordinates, failed snap, positive and invalid values, and Egypt timezone conversion; no fixed UTC offset is used.
 
 **D04 — Versioned simulator configuration and deterministic generator**  
