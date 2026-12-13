@@ -8,6 +8,7 @@ version = "0.1.0"
 description = "Canonical domain models, event envelopes, geo/time utilities, and port protocols for DispatchIQ"
 requires-python = ">=3.12,<3.14"
 dependencies = [
+  "h3>=4.5.1,<5",
   "pydantic>=2.10,<3",
   "pydantic-settings>=2.6,<3",
   "tzdata>=2024.1; sys_platform == 'win32'",
