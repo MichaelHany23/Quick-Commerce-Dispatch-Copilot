@@ -1,0 +1,387 @@
+import type {
+  UUID,
+  RiderListResponse,
+  RiderResponse,
+  RiderAvailabilityRequest,
+  RiderCapacityPatchRequest,
+  OrderListResponse,
+  OrderResponse,
+  OrderDetailResponse,
+  OrderCreateRequest,
+  OrderPriorityPatchRequest,
+  PlanCurrentResponse,
+  KPIResponse,
+  ForecastResponse,
+  JobStatusResponse,
+  ReplanAcceptedResponse,
+  ReplanRequest,
+  AuthMeResponse,
+  HealthResponse,
+  ReadinessResponse,
+  ProblemDetails,
+  SSEEventData,
+} from "./types";
+
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
+
+export class APIError extends Error {
+  constructor(
+    public readonly problem: ProblemDetails,
+    public readonly status: number
+  ) {
+    super(problem.detail || problem.title);
+    this.name = "APIError";
+  }
+}
+
+async function handleResponse<T>(response: Response): Promise<T> {
+  const contentType = response.headers.get("content-type");
+  const isJson = contentType?.includes("application/json");
+  const isProblem = contentType?.includes("application/problem+json");
+
+  if (response.ok) {
+    if (response.status === 204) {
+      return undefined as T;
+    }
+    return isJson ? response.json() : (response.text() as Promise<T>);
+  }
+
+  let problem: ProblemDetails;
+  if (isProblem || isJson) {
+    problem = await response.json();
+  } else {
+    const text = await response.text();
+    problem = {
+      type: "about:blank",
+      title: response.statusText,
+      status: response.status,
+      detail: text || "Unknown error",
+      code: "unknown_error",
+      request_id: crypto.randomUUID(),
+      errors: [],
+    };
+  }
+  throw new APIError(problem, response.status);
+}
+
+function getAuthHeaders(): Record<string, string> {
+  const token = localStorage.getItem("auth_token");
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+function getIdempotencyKey(): string {
+  return crypto.randomUUID();
+}
+
+export const apiClient = {
+  async health(): Promise<HealthResponse> {
+    const response = await fetch(`${API_BASE_URL}/health`, {
+      method: "GET",
+      headers: { "Content-Type": "application/json" },
+    });
+    return handleResponse(response);
+  },
+
+  async readiness(): Promise<ReadinessResponse> {
+    const response = await fetch(`${API_BASE_URL}/ready`, {
+      method: "GET",
+      headers: { "Content-Type": "application/json" },
+    });
+    return handleResponse(response);
+  },
+
+  async authMe(): Promise<AuthMeResponse> {
+    const response = await fetch(`${API_BASE_URL}/api/v1/auth/me`, {
+      method: "GET",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+    });
+    return handleResponse(response);
+  },
+
+  async listOrders(params?: {
+    store_id?: UUID;
+    status?: string;
+    cursor?: string;
+    limit?: number;
+  }): Promise<OrderListResponse> {
+    const searchParams = new URLSearchParams();
+    if (params?.store_id) searchParams.set("store_id", params.store_id);
+    if (params?.status) searchParams.set("status", params.status);
+    if (params?.cursor) searchParams.set("cursor", params.cursor);
+    if (params?.limit) searchParams.set("limit", String(params.limit));
+
+    const response = await fetch(
+      `${API_BASE_URL}/api/v1/orders?${searchParams.toString()}`,
+      {
+        method: "GET",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+      }
+    );
+    return handleResponse(response);
+  },
+
+  async getOrder(orderId: UUID): Promise<OrderDetailResponse> {
+    const response = await fetch(`${API_BASE_URL}/api/v1/orders/${orderId}`, {
+      method: "GET",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+    });
+    return handleResponse(response);
+  },
+
+  async createOrder(
+    data: OrderCreateRequest,
+    idempotencyKey?: string
+  ): Promise<OrderResponse> {
+    const response = await fetch(`${API_BASE_URL}/api/v1/orders`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey || getIdempotencyKey(),
+        ...getAuthHeaders(),
+      },
+      body: JSON.stringify(data),
+    });
+    return handleResponse(response);
+  },
+
+  async updateOrderPriority(
+    orderId: UUID,
+    data: OrderPriorityPatchRequest,
+    idempotencyKey?: string
+  ): Promise<OrderResponse> {
+    const response = await fetch(
+      `${API_BASE_URL}/api/v1/orders/${orderId}/priority`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": idempotencyKey || getIdempotencyKey(),
+          ...getAuthHeaders(),
+        },
+        body: JSON.stringify(data),
+      }
+    );
+    return handleResponse(response);
+  },
+
+  async listRiders(params?: {
+    store_id?: UUID;
+    status?: string;
+    cursor?: string;
+    limit?: number;
+  }): Promise<RiderListResponse> {
+    const searchParams = new URLSearchParams();
+    if (params?.store_id) searchParams.set("store_id", params.store_id);
+    if (params?.status) searchParams.set("status", params.status);
+    if (params?.cursor) searchParams.set("cursor", params.cursor);
+    if (params?.limit) searchParams.set("limit", String(params.limit));
+
+    const response = await fetch(
+      `${API_BASE_URL}/api/v1/riders?${searchParams.toString()}`,
+      {
+        method: "GET",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+      }
+    );
+    return handleResponse(response);
+  },
+
+  async setRiderAvailability(
+    riderId: UUID,
+    data: RiderAvailabilityRequest,
+    idempotencyKey?: string
+  ): Promise<RiderResponse> {
+    const response = await fetch(
+      `${API_BASE_URL}/api/v1/riders/${riderId}/availability`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": idempotencyKey || getIdempotencyKey(),
+          ...getAuthHeaders(),
+        },
+        body: JSON.stringify(data),
+      }
+    );
+    return handleResponse(response);
+  },
+
+  async updateRiderCapacity(
+    riderId: UUID,
+    data: RiderCapacityPatchRequest,
+    idempotencyKey?: string
+  ): Promise<RiderResponse> {
+    const response = await fetch(
+      `${API_BASE_URL}/api/v1/riders/${riderId}/capacity`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": idempotencyKey || getIdempotencyKey(),
+          ...getAuthHeaders(),
+        },
+        body: JSON.stringify(data),
+      }
+    );
+    return handleResponse(response);
+  },
+
+  async getCurrentPlan(storeId?: UUID): Promise<PlanCurrentResponse> {
+    const searchParams = new URLSearchParams();
+    if (storeId) searchParams.set("store_id", storeId);
+
+    const response = await fetch(
+      `${API_BASE_URL}/api/v1/plan/current?${searchParams.toString()}`,
+      {
+        method: "GET",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+      }
+    );
+    return handleResponse(response);
+  },
+
+  async replan(
+    data: ReplanRequest,
+    idempotencyKey?: string
+  ): Promise<ReplanAcceptedResponse> {
+    const response = await fetch(`${API_BASE_URL}/api/v1/plan/replan`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey || getIdempotencyKey(),
+        ...getAuthHeaders(),
+      },
+      body: JSON.stringify(data),
+    });
+    return handleResponse(response);
+  },
+
+  async getJob(jobId: UUID): Promise<JobStatusResponse> {
+    const response = await fetch(`${API_BASE_URL}/api/v1/jobs/${jobId}`, {
+      method: "GET",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+    });
+    return handleResponse(response);
+  },
+
+  async getKPIs(params: {
+    from_utc: string;
+    to_utc: string;
+    store_id?: UUID;
+    plan_version?: number;
+  }): Promise<KPIResponse> {
+    const searchParams = new URLSearchParams();
+    searchParams.set("from_utc", params.from_utc);
+    searchParams.set("to_utc", params.to_utc);
+    if (params.store_id) searchParams.set("store_id", params.store_id);
+    if (params.plan_version)
+      searchParams.set("plan_version", String(params.plan_version));
+
+    const response = await fetch(
+      `${API_BASE_URL}/api/v1/kpis?${searchParams.toString()}`,
+      {
+        method: "GET",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+      }
+    );
+    return handleResponse(response);
+  },
+
+  async getForecast(params: {
+    zone_id?: string;
+    store_id?: UUID;
+    start_utc: string;
+    horizon_minutes?: number;
+  }): Promise<ForecastResponse> {
+    const searchParams = new URLSearchParams();
+    if (params.zone_id) searchParams.set("zone_id", params.zone_id);
+    if (params.store_id) searchParams.set("store_id", params.store_id);
+    searchParams.set("start_utc", params.start_utc);
+    if (params.horizon_minutes)
+      searchParams.set("horizon_minutes", String(params.horizon_minutes));
+
+    const response = await fetch(
+      `${API_BASE_URL}/api/v1/forecast?${searchParams.toString()}`,
+      {
+        method: "GET",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+      }
+    );
+    return handleResponse(response);
+  },
+
+  async *streamEvents(params: {
+    store_id?: UUID;
+    lastEventId?: string;
+    signal?: AbortSignal;
+  }): AsyncGenerator<SSEEventData> {
+    const searchParams = new URLSearchParams();
+    if (params.store_id) searchParams.set("store_id", params.store_id);
+
+    const headers: Record<string, string> = {
+      Accept: "text/event-stream",
+      ...getAuthHeaders(),
+    };
+    if (params.lastEventId) {
+      headers["Last-Event-ID"] = params.lastEventId;
+    }
+
+    const response = await fetch(
+      `${API_BASE_URL}/api/v1/stream?${searchParams.toString()}`,
+      {
+        method: "GET",
+        headers,
+        signal: params.signal,
+      }
+    );
+
+    if (!response.ok) {
+      const problem = await response.json();
+      throw new APIError(problem, response.status);
+    }
+
+    const reader = response.body?.getReader();
+    if (!reader) {
+      throw new Error("No response body");
+    }
+
+    const decoder = new TextDecoder();
+    let buffer = "";
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+
+        for (const line of lines) {
+          if (line.startsWith("data: ")) {
+            const data = line.slice(6);
+            if (data.trim()) {
+              yield JSON.parse(data) as SSEEventData;
+            }
+          }
+        }
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  },
+};
+
+export function isAPIError(error: unknown): error is APIError {
+  return error instanceof APIError;
+}
+
+export function getErrorMessage(error: unknown): string {
+  if (isAPIError(error)) {
+    return error.problem.detail || error.problem.title;
+  }
+  if (error instanceof Error) {
+    return error.message;
+  }
+  return "Unknown error";
+}
