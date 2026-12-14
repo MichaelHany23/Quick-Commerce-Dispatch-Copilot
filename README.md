@@ -3,7 +3,7 @@
 **DispatchIQ** is a project to design and build a quick-commerce demand forecasting, dynamic dispatch optimization, and plain-language operations copilot for dark-store delivery operations in Greater Cairo. Its proposed architecture combines free/open-source components, free-tier hosting where suitable, and local GPU compute.
 
 > **Project status: implementation foundations in progress — application not runnable yet.**
-> The workspace, domain/API contracts, CI and local PostGIS setup, and initial persistence schema/migration are implemented in the current checkout. The API runtime, persistence repositories, worker, simulator, web application, seeded demo, and deployment are not yet implemented. Product capabilities and performance targets below remain planned unless explicitly identified as implemented.
+> The workspace, domain/API contracts, CI and local PostGIS setup, initial persistence schema/migration, and deterministic simulator generator are implemented in the current checkout. The API runtime, persistence repositories, worker, simulator persistence, web application, seeded demo, and deployment are not yet implemented. Product capabilities and performance targets below remain planned unless explicitly identified as implemented.
 
 ---
 
@@ -154,7 +154,7 @@ Because the runtime is not built yet, implementation follows a strict dependency
 
 ### Can I run the application?
 
-**Not yet.** P03 provides a local PostGIS database and CI/workspace checks, and D01 adds the initial schema and migration. The API runtime, persistence repositories, worker, simulator, frontend shell, and demo data are still missing, so this is not a runnable dispatch application.
+**Not yet.** P03 provides a local PostGIS database and CI/workspace checks, D01 adds the initial schema and migration, and D04 provides an offline synthetic data generator. The API runtime, persistence repositories, worker, simulator persistence, frontend shell, and demo data are still missing, so this is not a runnable dispatch application.
 
 ### Current Implementation Status
 
@@ -165,8 +165,21 @@ Because the runtime is not built yet, implementation follows a strict dependency
 | P02 | Shared domain/event models, API schemas/OpenAPI, and schema/migration contract are present. Rider capacity is defined as both a maximum order count and maximum total grams. |
 | P03 | Local PostGIS Compose service, CI workflow, Make targets, and initial API/worker settings are present. |
 | D01 | SQLAlchemy/GeoAlchemy mappings, Alembic setup, DB/session lifecycle, and guarded PostGIS tests are present. See the [initial migration](./infra/db/migrations/versions/0001_initial_schema.py) and [schema contract](./docs/contracts/schema-and-migrations.md). |
+| D02 | Cairo geography acquisition script, provenance manifest support, and a small synthetic geography fixture are present. |
+| D03 | Shared geo/time validation utilities and focused tests are present in `packages/core`. |
+| D04 | Versioned simulator config, deterministic entity/event generation, schedule inputs, and offline JSON CLI are present. D05 persistence remains pending. |
 
 These are implementation-foundation tasks, not acceptance of G1 or a claim that the product is operational. The migration does not implement application CRUD repositories or API behavior.
+
+### Offline Simulator Sample (D04)
+
+From the repository root, generate a deterministic JSON sample without network or database access:
+
+```bash
+uv run --package dispatchiq-simulator python -m dispatchiq_simulator.cli --day 2026-12-13 --seed 1234 --scale small
+```
+
+The checked-in configuration samples points from the small local synthetic fixture and validates them against explicit bounds; it does not represent the full Cairo Governorate boundary. Travel times are configured estimates, not road routes, and simulator performance does not prove real-world performance. Use `--output <path>` to write the sample to a file. Database loading is not implemented until D05.
 
 ### Workspace Quick-Start (P01–P03)
 
@@ -249,7 +262,7 @@ The persistence test guard rejects any target other than local `dispatchiq_test`
 1. **P00:** Portfolio/demo license review and initial architecture decisions are recorded; commercial use and remaining provider choices still require project-lead approval.
 2. **P01–P03:** Workspace, shared contracts, local PostGIS/CI foundation, and quality checks are implemented in this checkout.
 3. **D01:** Initial persistence mappings and reversible PostGIS migration are implemented and tested against local `dispatchiq_test`; shared `uv.lock` regeneration remains an integration-owner step.
-4. **Next:** Continue the dependency graph with D02 (approved geography acquisition) and D03 (shared geo/time utilities); D03 depends on D01. Follow section 14 of the blueprint and do not skip prerequisites.
+4. **Next:** Continue with D04 (versioned simulator configuration and deterministic generation), which depends on P02, D01, and D03. D05 persistence depends on D04. D02 and D03 work is present in the current feature branch; follow section 14 of the blueprint and do not skip prerequisites.
 
 ### Roadmap at a Glance
 
