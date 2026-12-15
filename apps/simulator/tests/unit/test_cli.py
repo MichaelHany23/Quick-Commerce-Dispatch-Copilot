@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 from dispatchiq_simulator.cli import main
 
 
-def test_cli_outputs_a_machine_readable_deterministic_sample(capsys) -> None:
+def test_cli_outputs_a_machine_readable_deterministic_sample(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     arguments = ["--day", "2026-12-13", "--seed", "2026", "--scale", "small"]
 
     assert main(arguments) == 0
@@ -18,7 +21,7 @@ def test_cli_outputs_a_machine_readable_deterministic_sample(capsys) -> None:
     assert len(json.loads(first)["orders"]) > 0
 
 
-def test_cli_writes_sample_to_explicit_output_file(tmp_path) -> None:
+def test_cli_writes_sample_to_explicit_output_file(tmp_path: Path) -> None:
     output = tmp_path / "scenario.json"
 
     assert main(["--day", "2026-12-13", "--seed", "2", "--output", str(output)]) == 0
@@ -26,7 +29,7 @@ def test_cli_writes_sample_to_explicit_output_file(tmp_path) -> None:
     assert parsed["run"]["day"] == "2026-12-13"
 
 
-def test_cli_rejects_persistence_mode_until_d05(capsys) -> None:
+def test_cli_rejects_persistence_mode_until_d05(capsys: pytest.CaptureFixture[str]) -> None:
     result = main(["--day", "2026-12-13", "--mode", "load"])
 
     assert result == 2
@@ -40,7 +43,7 @@ def test_cli_rejects_invalid_day() -> None:
     assert exc_info.value.code == 2
 
 
-def test_cli_help_is_available(capsys) -> None:
+def test_cli_help_is_available(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as exc_info:
         main(["--help"])
 

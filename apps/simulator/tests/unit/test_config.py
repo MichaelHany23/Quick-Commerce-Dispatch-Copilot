@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from pathlib import Path
 
 import pytest
 from dispatchiq_simulator.config import (
@@ -101,7 +102,7 @@ def test_yaml_subset_parses_lists_and_inline_comments() -> None:
     assert parsed == {"name": "value # kept", "values": [1, 2]}
 
 
-def test_missing_config_file_is_an_explicit_error(tmp_path) -> None:
+def test_missing_config_file_is_an_explicit_error(tmp_path: Path) -> None:
     with pytest.raises(SimulatorConfigError) as exc_info:
         load_config(tmp_path / "missing.yaml")
 
