@@ -82,7 +82,7 @@ dispatchiq/
     core/src/dispatchiq_core/{__init__,models,events,errors,ports,time,geo,settings}.py
     persistence/pyproject.toml
     persistence/src/dispatchiq_persistence/
-      __init__.py {db,models,unit_of_work}.py
+      __init__.py {db,models,simulation_runs,unit_of_work}.py
       repositories/__init__.py {orders,riders,plans,events,jobs,audit,forecasts,scenarios}.py
     optimizer/pyproject.toml
     optimizer/src/dispatchiq_optimizer/
@@ -218,6 +218,7 @@ For code files, **input** means the typed data/config/dependency supplied by its
 | `packages/persistence/src/dispatchiq_persistence/db.py` | validated DB URL and pool settings | engine/session factory, lifecycle, readiness probe | isolated test DB, failed connection surfaced |
 | `.../models.py` | core domain definitions | ORM table mapping only; no business policy | metadata constraints and mapping round trips |
 | `.../unit_of_work.py` | session factory | transaction begin/commit/rollback boundary shared by services | commit, rollback, nested failure |
+| `.../simulation_runs.py` | typed `SimulationRunInput` (run metadata, core stores/riders/orders/events) | transactional simulation-run persistence, exact-retry idempotency, conflict detection, and `run_id` replay queries | first load, identical retry, conflicting metadata/content, rollback, replay |
 | `.../repositories/orders.py` | order/event IDs and typed order data | idempotent order/event reads and writes | duplicate retry, conflict, transaction atomicity |
 | `.../repositories/riders.py` | rider IDs/store/status updates | rider projections and status/capacity persistence | invalid reference and concurrent update |
 | `.../repositories/plans.py` | validated immutable plan and expected version | versioned plan read/write/current pointer | monotonic version, stale compare-and-set |
@@ -229,7 +230,8 @@ For code files, **input** means the typed data/config/dependency supplied by its
 | `infra/db/alembic.ini` | migration database URL from environment | migration tool configuration without committed secrets | config uses env and errors on missing URL |
 | `infra/db/migrations/env.py` | ORM metadata and migration connection | repeatable migration context | offline/online migration checks if supported |
 | `infra/db/migrations/versions/0001_initial_schema.py` | empty Postgres/PostGIS database | stores, riders, orders, assignments, events, forecasts, plans, audit, jobs/scenarios and constraints | upgrade, downgrade, upgrade again |
-| `packages/persistence/tests/test_migrations.py`, `test_repositories.py` | disposable PostGIS test database | migration and repository integration evidence | idempotency, transactions, locks, geometry, timestamps |
+| `infra/db/migrations/versions/0002_simulation_runs.py` | migrated `0001_initial_schema` database | `simulation_runs` metadata table and nullable `simulation_run_id` foreign keys/indexes (`RESTRICT`) on `stores`, `riders`, `orders`, and `events` | upgrade, downgrade, upgrade again |
+| `packages/persistence/tests/test_migrations.py`, `test_repositories.py`, `test_simulation_runs.py` | disposable PostGIS test database | migration and repository integration evidence | idempotency, transactions, locks, geometry, timestamps, simulation-run replay |
 
 Migration files are append-only after merge. Never edit an applied migration to fix new behavior; add a new forward/reversible migration and test the full sequence.
 

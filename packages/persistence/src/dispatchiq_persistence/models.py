@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, time
+from datetime import date, datetime, time
 from enum import StrEnum
 from typing import Any
 from uuid import UUID
@@ -22,6 +22,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -62,14 +63,55 @@ class Base(DeclarativeBase):
     )
 
 
+class SimulationRunRow(Base):
+    __tablename__ = "simulation_runs"
+    __table_args__ = (
+        CheckConstraint("config_version > 0", name="config_version_positive"),
+        CheckConstraint("config_hash ~ '^[0-9a-f]{64}$'", name="config_hash_valid"),
+        CheckConstraint("content_hash ~ '^[0-9a-f]{64}$'", name="content_hash_valid"),
+        CheckConstraint("seed >= 0", name="seed_nonnegative"),
+        CheckConstraint("scale IN ('small', 'medium', 'large')", name="scale_valid"),
+        CheckConstraint(
+            "geography_fixture_sha256 IS NULL OR geography_fixture_sha256 ~ '^[0-9a-f]{64}$'",
+            name="geography_fixture_sha256_valid",
+        ),
+        CheckConstraint("store_count >= 0", name="store_count_nonnegative"),
+        CheckConstraint("rider_count >= 0", name="rider_count_nonnegative"),
+        CheckConstraint("order_count >= 0", name="order_count_nonnegative"),
+        CheckConstraint("event_count >= 0", name="event_count_nonnegative"),
+    )
+
+    run_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
+    config_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    config_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    simulation_day: Mapped[date] = mapped_column(Date, nullable=False)
+    seed: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    scale: Mapped[str] = mapped_column(String(16), nullable=False)
+    geography_fixture_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    store_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    rider_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    order_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    event_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
 class StoreRow(Base):
     __tablename__ = "stores"
     __table_args__ = (
         CheckConstraint("prep_time_s >= 0", name="prep_time_nonnegative"),
         Index("ix_stores_location_gist", "location", postgresql_using="gist"),
+        Index("ix_stores_simulation_run_id", "simulation_run_id"),
     )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
+    simulation_run_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("simulation_runs.run_id", ondelete="RESTRICT"),
+        nullable=True,
+    )
     name: Mapped[str] = mapped_column(String(160), nullable=False)
     location: Mapped[WKBElement | WKTElement] = mapped_column(
         Geometry(geometry_type="POINT", srid=4326, spatial_index=False), nullable=False
@@ -134,9 +176,15 @@ class RiderRow(Base):
         ),
         Index("ix_riders_store_status", "store_id", "status"),
         Index("ix_riders_current_location_gist", "current_location", postgresql_using="gist"),
+        Index("ix_riders_simulation_run_id", "simulation_run_id"),
     )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
+    simulation_run_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("simulation_runs.run_id", ondelete="RESTRICT"),
+        nullable=True,
+    )
     store_id: Mapped[UUID] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("stores.id", ondelete="RESTRICT"), nullable=False
     )
@@ -172,9 +220,15 @@ class OrderRow(Base):
             "customer_location",
             postgresql_using="gist",
         ),
+        Index("ix_orders_simulation_run_id", "simulation_run_id"),
     )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
+    simulation_run_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("simulation_runs.run_id", ondelete="RESTRICT"),
+        nullable=True,
+    )
     store_id: Mapped[UUID] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("stores.id", ondelete="RESTRICT"), nullable=False
     )
@@ -248,6 +302,7 @@ class EventRow(Base):
         CheckConstraint("aggregate_version > 0", name="aggregate_version_positive"),
         Index("ix_events_store_stream", "store_id", "stream_seq"),
         Index("ix_events_occurred_at", "occurred_at"),
+        Index("ix_events_simulation_run_id", "simulation_run_id"),
         {
             "comment": "Hot retention: 90 days per ADR-002; "
             "R02 prunes only after archive/snapshot checks."
@@ -256,6 +311,11 @@ class EventRow(Base):
 
     stream_seq: Mapped[int] = mapped_column(BigInteger, Identity(), nullable=False, unique=True)
     event_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
+    simulation_run_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("simulation_runs.run_id", ondelete="RESTRICT"),
+        nullable=True,
+    )
     schema_version: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     event_type: Mapped[str] = mapped_column(String(64), nullable=False)
     aggregate_type: Mapped[str] = mapped_column(String(24), nullable=False)
@@ -443,5 +503,6 @@ __all__ = [
     "PlanRow",
     "RiderRow",
     "ScenarioRow",
+    "SimulationRunRow",
     "StoreRow",
 ]
