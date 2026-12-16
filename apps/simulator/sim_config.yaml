@@ -1,0 +1,135 @@
+# DispatchIQ simulator configuration — version 1.
+# This small synthetic extent matches the local D02 fixture for development
+# and tests. It is not the full Cairo Governorate boundary or real-world data.
+# All locations are generated inside these explicit D03 validation bounds.
+config_version: 1
+description: "Deterministic single-day simulator configuration"
+
+geography:
+  bounds:
+    min_latitude: 30.0
+    min_longitude: 31.2
+    max_latitude: 30.1
+    max_longitude: 31.3
+  h3_resolution: 8
+  timezone: "Africa/Cairo"
+  # Optional repo-root-relative GeoJSON; role=node Point features are sampled
+  # deterministically after validation against the explicit bounds above.
+  geography_fixture: "data/scripts/fixtures/cairo_boundary_and_roads.geojson"
+
+stores:
+  count: 3
+  name_prefix: "Synthetic Cairo Store"
+  opens_at: "08:00"
+  closes_at: "23:00"
+  prep_time_s: 180
+
+riders:
+  count_per_store: 4
+  vehicle_types:
+    - scooter
+    - motorbike
+  capacity:
+    max_orders: 3
+    max_weight_g: 12000
+  shift_start: "10:00"
+  shift_end: "20:00"
+  status_mix:
+    available: 0.8
+    unavailable: 0.2
+
+demand:
+  orders_per_day: 60
+  # Relative weights for local hours 00 through 23.
+  hourly_profile:
+    - 0.05
+    - 0.03
+    - 0.02
+    - 0.02
+    - 0.02
+    - 0.05
+    - 0.10
+    - 0.15
+    - 0.12
+    - 0.08
+    - 0.08
+    - 0.10
+    - 0.12
+    - 0.12
+    - 0.15
+    - 0.18
+    - 0.18
+    - 0.12
+    - 0.10
+    - 0.08
+    - 0.06
+    - 0.05
+    - 0.04
+    - 0.03
+
+baskets:
+  items_min: 1
+  items_max: 5
+  unit_weight_g_min: 200
+  unit_weight_g_max: 1500
+
+promise:
+  window_min_s: 1500
+  window_max_s: 2700
+  ready_at_delay_min_s: 300
+  ready_at_delay_max_s: 900
+
+travel_time:
+  base_travel_time_s: 600
+  # Relative travel-time multipliers for local hours 00 through 23.
+  congestion_by_hour:
+    - 1.0
+    - 0.8
+    - 0.7
+    - 0.7
+    - 0.8
+    - 1.1
+    - 1.4
+    - 1.6
+    - 1.3
+    - 1.1
+    - 1.1
+    - 1.2
+    - 1.3
+    - 1.5
+    - 1.8
+    - 1.8
+    - 1.4
+    - 1.2
+    - 1.1
+    - 1.0
+    - 0.9
+    - 0.9
+    - 0.9
+    - 0.9
+  noise_sigma_s: 60.0
+  weather_factor: 1.15
+
+weather_holiday:
+  enabled: true
+  friday_multiplier: 1.3
+  ramadan_multiplier: 1.5
+  ramadan_window_start: null
+  ramadan_window_end: null
+
+scales:
+  small:
+    store_multiplier: 1.0
+    rider_multiplier: 1.0
+    order_multiplier: 1.0
+  medium:
+    store_multiplier: 1.0
+    rider_multiplier: 2.0
+    order_multiplier: 3.0
+  large:
+    store_multiplier: 1.0
+    rider_multiplier: 3.0
+    order_multiplier: 10.0
+
+default_scale: small
+seed: 1234
