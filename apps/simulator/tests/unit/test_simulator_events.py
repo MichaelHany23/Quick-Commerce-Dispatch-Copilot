@@ -1,3 +1,5 @@
+"""Tests for deterministic simulator event generation."""
+
 from __future__ import annotations
 
 from datetime import UTC, date
