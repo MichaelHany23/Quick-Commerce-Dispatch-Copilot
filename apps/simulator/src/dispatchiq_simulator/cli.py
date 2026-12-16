@@ -1,4 +1,4 @@
-"""Offline command-line entry point for deterministic simulator output."""
+"""Command-line entry point for deterministic simulator output and persistence loading."""
 
 from __future__ import annotations
 
@@ -9,11 +9,19 @@ from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 
+from dispatchiq_persistence.simulation_runs import SimulationRunConflictError
+from sqlalchemy.exc import SQLAlchemyError
+
 from dispatchiq_simulator.config import SimulatorConfigError, load_config
 from dispatchiq_simulator.generate import (
     SimulatorGenerationError,
     generate_scenario,
     scenario_to_dict,
+)
+from dispatchiq_simulator.persist import (
+    SimulatorPersistenceConfigError,
+    database_url_from_env,
+    persist_scenario_to_database,
 )
 
 
@@ -58,15 +66,39 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _write_json(payload: dict[str, object], output: Path | None) -> None:
+    rendered = json.dumps(
+        payload,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+    if output is None:
+        print(rendered)
+    else:
+        output.write_text(rendered + "\n", encoding="utf-8")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.mode == "load":
-        print(
-            "Persistence loading is not implemented in D04; it belongs to D05.",
-            file=sys.stderr,
-        )
-        return 2
     try:
+        if args.mode == "load":
+            database_url = database_url_from_env()
+            config = load_config(args.config)
+            scenario = generate_scenario(
+                config,
+                args.day,
+                seed=args.seed,
+                scale=args.scale,
+            )
+            result = persist_scenario_to_database(
+                scenario,
+                config,
+                database_url=database_url,
+            )
+            _write_json(result.to_dict(), args.output)
+            return 1 if result.status == "rejected" else 0
+
         config = load_config(args.config)
         scenario = generate_scenario(
             config,
@@ -74,17 +106,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             seed=args.seed,
             scale=args.scale,
         )
-        rendered = json.dumps(
-            scenario_to_dict(scenario),
-            sort_keys=True,
-            separators=(",", ":"),
-            ensure_ascii=False,
-        )
-        if args.output is None:
-            print(rendered)
-        else:
-            args.output.write_text(rendered + "\n", encoding="utf-8")
-    except (SimulatorConfigError, SimulatorGenerationError, OSError) as exc:
+        _write_json(scenario_to_dict(scenario), args.output)
+    except (
+        SimulatorConfigError,
+        SimulatorGenerationError,
+        SimulatorPersistenceConfigError,
+        SimulationRunConflictError,
+        SQLAlchemyError,
+        OSError,
+    ) as exc:
         print(f"dispatchiq-sim: {exc}", file=sys.stderr)
         return 2
     return 0
