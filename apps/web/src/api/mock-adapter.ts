@@ -20,15 +20,26 @@ import type {
   FreshnessStatus,
   RiderStatus,
   OrderStatus,
+  VehicleType,
+  RiderCapacityDTO,
   DegradedReason,
+  OrderItemDTO,
 } from "./types";
 
 const STORE_ID = "550e8400-e29b-41d4-a716-446655440000" as UUID;
 const RIDER_ID_1 = "660e8400-e29b-41d4-a716-446655440001" as UUID;
 const RIDER_ID_2 = "660e8400-e29b-41d4-a716-446655440002" as UUID;
+const RIDER_ID_3 = "660e8400-e29b-41d4-a716-446655440003" as UUID;
+const RIDER_ID_4 = "660e8400-e29b-41d4-a716-446655440004" as UUID;
+const RIDER_ID_5 = "660e8400-e29b-41d4-a716-446655440005" as UUID;
 const ORDER_ID_1 = "770e8400-e29b-41d4-a716-446655440001" as UUID;
 const ORDER_ID_2 = "770e8400-e29b-41d4-a716-446655440002" as UUID;
 const ORDER_ID_3 = "770e8400-e29b-41d4-a716-446655440003" as UUID;
+const ORDER_ID_4 = "770e8400-e29b-41d4-a716-446655440004" as UUID;
+const ORDER_ID_5 = "770e8400-e29b-41d4-a716-446655440005" as UUID;
+const ORDER_ID_6 = "770e8400-e29b-41d4-a716-446655440006" as UUID;
+const ORDER_ID_7 = "770e8400-e29b-41d4-a716-446655440007" as UUID;
+const ORDER_ID_8 = "770e8400-e29b-41d4-a716-446655440008" as UUID;
 const PLAN_ID = "880e8400-e29b-41d4-a716-446655440001" as UUID;
 const JOB_ID = "990e8400-e29b-41d4-a716-446655440001" as UUID;
 
@@ -47,12 +58,55 @@ const CAIRO_MAADI: GeoJSONPointDTO = {
   coordinates: [31.2537, 29.9625],
 };
 
+const CAIRO_HELIOPOLIS: GeoJSONPointDTO = {
+  type: "Point",
+  coordinates: [31.322, 30.091],
+};
+
+const CAIRO_ZAMALEK: GeoJSONPointDTO = {
+  type: "Point",
+  coordinates: [31.216, 30.06],
+};
+
+const CAIRO_NEW_CAIRO: GeoJSONPointDTO = {
+  type: "Point",
+  coordinates: [31.47, 30.03],
+};
+
+const CAIRO_GIZA: GeoJSONPointDTO = {
+  type: "Point",
+  coordinates: [31.21, 29.99],
+};
+
+const CAIRO_SHUBRA: GeoJSONPointDTO = {
+  type: "Point",
+  coordinates: [31.245, 30.115],
+};
+
+const BASKET_ITEMS: OrderItemDTO[] = [
+  { sku: "SKU001", name: "Bottled Water 1.5L", quantity: 2, unit_weight_g: 1500 },
+  { sku: "SKU002", name: "Egyptian Bread", quantity: 1, unit_weight_g: 300 },
+];
+
+const SMALL_BASKET: OrderItemDTO[] = [
+  { sku: "SKU004", name: "Fresh Milk 1L", quantity: 1, unit_weight_g: 1050 },
+  { sku: "SKU002", name: "Egyptian Bread", quantity: 1, unit_weight_g: 300 },
+];
+
+const LARGE_BASKET: OrderItemDTO[] = [
+  { sku: "SKU001", name: "Bottled Water 1.5L", quantity: 4, unit_weight_g: 1500 },
+  { sku: "SKU005", name: "Rice 1kg", quantity: 2, unit_weight_g: 1000 },
+  { sku: "SKU006", name: "Tomato Pack", quantity: 1, unit_weight_g: 500 },
+];
+
 function createOrder(
   id: UUID,
   location: GeoJSONPointDTO,
   status: OrderStatus = "created",
-  priority: number = 1
+  priority: number = 1,
+  items: OrderItemDTO[] = BASKET_ITEMS
 ): OrderResponse {
+  const weightG = items.reduce((total, item) => total + item.quantity * item.unit_weight_g, 0);
   return {
     id,
     store_id: STORE_ID,
@@ -60,11 +114,8 @@ function createOrder(
     created_at: "2026-12-13T10:00:00Z",
     ready_at: "2026-12-13T10:05:00Z",
     promised_by: "2026-12-13T10:35:00Z",
-    items: [
-      { sku: "SKU001", name: "Bottled Water 1.5L", quantity: 2, unit_weight_g: 1500 },
-      { sku: "SKU002", name: "Egyptian Bread", quantity: 1, unit_weight_g: 300 },
-    ],
-    weight_g: 3300,
+    items,
+    weight_g: weightG,
     status,
     priority,
   };
@@ -74,22 +125,30 @@ function createRider(
   id: UUID,
   location: GeoJSONPointDTO,
   status: RiderStatus = "available",
-  isBusy: boolean = false
+  options: {
+    vehicleType?: VehicleType;
+    isBusy?: boolean;
+    activeOrdersCount?: number;
+    activeWeightG?: number;
+    capacity?: RiderCapacityDTO;
+    activePlanId?: UUID | null;
+  } = {}
 ): RiderResponse {
+  const isBusy = options.isBusy ?? false;
   return {
     id,
     store_id: STORE_ID,
-    vehicle_type: "scooter",
-    capacity: { max_orders: 5, max_weight_g: 15000 },
+    vehicle_type: options.vehicleType ?? "scooter",
+    capacity: options.capacity ?? { max_orders: 5, max_weight_g: 15000 },
     shift_start: "2026-12-13T08:00:00Z",
     shift_end: "2026-12-13T20:00:00Z",
     status,
     is_busy: isBusy,
-    active_orders_count: isBusy ? 2 : 0,
-    active_weight_g: isBusy ? 4500 : 0,
+    active_orders_count: options.activeOrdersCount ?? (isBusy ? 2 : 0),
+    active_weight_g: options.activeWeightG ?? (isBusy ? 4500 : 0),
     current_location: location,
-    active_plan_id: isBusy ? PLAN_ID : null,
-    location_updated_at: new Date().toISOString(),
+    active_plan_id: options.activePlanId ?? (isBusy ? PLAN_ID : null),
+    location_updated_at: new Date(Date.now() - 15000).toISOString(),
   };
 }
 
@@ -131,7 +190,7 @@ function createPlanSummary(): PlanSummaryDTO {
     objective: {
       lateness_s: 120,
       travel_time_s: 7200,
-      unassigned_count: 0,
+      unassigned_count: 1,
       workload_imbalance_s: 180,
       total_cost: 7500,
     },
@@ -139,8 +198,15 @@ function createPlanSummary(): PlanSummaryDTO {
       createAssignment(ORDER_ID_1, RIDER_ID_1, 1),
       createAssignment(ORDER_ID_2, RIDER_ID_1, 2),
       createAssignment(ORDER_ID_3, RIDER_ID_2, 1),
+      createAssignment(ORDER_ID_5, RIDER_ID_3, 1),
     ],
-    unassigned_orders: [],
+    unassigned_orders: [
+      {
+        order_id: ORDER_ID_4,
+        reason_code: "time_window_risk",
+        detail: "High-priority order needs a feasible rider within the promise window",
+      },
+    ],
   };
 }
 
@@ -164,8 +230,13 @@ export const mockData = {
     populated: {
       items: [
         createOrder(ORDER_ID_1, CAIRO_NASR_CITY, "created", 1),
-        createOrder(ORDER_ID_2, CAIRO_MAADI, "accepted", 2),
+        createOrder(ORDER_ID_2, CAIRO_MAADI, "accepted", 2, SMALL_BASKET),
         createOrder(ORDER_ID_3, CAIRO_CENTER, "picked_up", 1),
+        createOrder(ORDER_ID_4, CAIRO_HELIOPOLIS, "created", 3, LARGE_BASKET),
+        createOrder(ORDER_ID_5, CAIRO_ZAMALEK, "accepted", 1, SMALL_BASKET),
+        createOrder(ORDER_ID_6, CAIRO_NEW_CAIRO, "created", 2, LARGE_BASKET),
+        createOrder(ORDER_ID_7, CAIRO_GIZA, "delivered", 1),
+        createOrder(ORDER_ID_8, CAIRO_SHUBRA, "cancelled", 1, SMALL_BASKET),
       ],
       next_cursor: null,
     } as OrderListResponse,
@@ -192,11 +263,38 @@ export const mockData = {
     } as OrderDetailResponse,
   },
 
+  orderRisk: {
+    [ORDER_ID_1]: 0.18,
+    [ORDER_ID_2]: 0.42,
+    [ORDER_ID_3]: 0.31,
+    [ORDER_ID_4]: 0.86,
+    [ORDER_ID_5]: 0.22,
+    [ORDER_ID_6]: 0.57,
+    [ORDER_ID_7]: 0.04,
+    [ORDER_ID_8]: 0.0,
+  } as Record<UUID, number>,
+
   riders: {
     populated: {
       items: [
-        createRider(RIDER_ID_1, CAIRO_NASR_CITY, "available", true),
-        createRider(RIDER_ID_2, CAIRO_MAADI, "available", false),
+        createRider(RIDER_ID_1, CAIRO_NASR_CITY, "available", {
+          isBusy: true,
+          activeOrdersCount: 2,
+          activeWeightG: 3600,
+        }),
+        createRider(RIDER_ID_2, CAIRO_MAADI, "available"),
+        createRider(RIDER_ID_3, CAIRO_HELIOPOLIS, "available", {
+          vehicleType: "motorbike",
+          capacity: { max_orders: 4, max_weight_g: 12000 },
+        }),
+        createRider(RIDER_ID_4, CAIRO_GIZA, "unavailable", {
+          vehicleType: "scooter",
+          capacity: { max_orders: 5, max_weight_g: 15000 },
+        }),
+        createRider(RIDER_ID_5, CAIRO_CENTER, "offline", {
+          vehicleType: "bicycle",
+          capacity: { max_orders: 3, max_weight_g: 8000 },
+        }),
       ],
       next_cursor: null,
     } as RiderListResponse,
@@ -320,6 +418,15 @@ export const mockData = {
           yhat: 15.3,
           yhat_lower: 10.5,
           yhat_upper: 21.2,
+        },
+        {
+          zone_id: "89283085c7fffff",
+          h3_resolution: 8,
+          bucket_start: "2026-12-13T10:15:00Z",
+          horizon_minutes: 60,
+          yhat: 19.8,
+          yhat_lower: 14.1,
+          yhat_upper: 25.6,
         },
       ],
     } as ForecastResponse,
@@ -454,6 +561,10 @@ async function simulateDelay(): Promise<void> {
   }
 }
 
+function populatedRiders(): RiderResponse[] {
+  return mockData.riders.populated.items;
+}
+
 export const mockApiClient = {
   async health(): Promise<HealthResponse> {
     await simulateDelay();
@@ -483,9 +594,20 @@ export const mockApiClient = {
     }
   },
 
-  async getOrder(_orderId: UUID): Promise<OrderDetailResponse> {
+  async getOrder(orderId: UUID): Promise<OrderDetailResponse> {
     await simulateDelay();
-    return mockData.orderDetail.populated;
+    if (currentConfig.shouldFail) throw new Error("Mock network error");
+    const order = mockData.orders.populated.items.find((item) => item.id === orderId);
+    if (!order) {
+      throw new Error("Order not found");
+    }
+    const plan = mockData.plan.populated.plan;
+    const assignment = plan?.assignments.find((item) => item.order_id === orderId) ?? null;
+    return {
+      order,
+      assignment,
+      late_risk_score: mockData.orderRisk[orderId] ?? 0.2,
+    };
   },
 
   async createOrder(): Promise<OrderResponse> {
@@ -511,12 +633,12 @@ export const mockApiClient = {
 
   async setRiderAvailability(): Promise<RiderResponse> {
     await simulateDelay();
-    return mockData.riders.populated.items[0];
+    return populatedRiders()[0];
   },
 
   async updateRiderCapacity(): Promise<RiderResponse> {
     await simulateDelay();
-    return mockData.riders.populated.items[0];
+    return populatedRiders()[0];
   },
 
   async getCurrentPlan(): Promise<PlanCurrentResponse> {
@@ -568,6 +690,16 @@ export const mockApiClient = {
     switch (currentConfig.scenario) {
       case "empty":
         return mockData.forecast.empty;
+      case "stale":
+        return {
+          ...mockData.forecast.populated,
+          freshness_status: "stale" as FreshnessStatus,
+        };
+      case "degraded":
+        return {
+          ...mockData.forecast.populated,
+          freshness_status: "baseline_fallback" as FreshnessStatus,
+        };
       default:
         return mockData.forecast.populated;
     }

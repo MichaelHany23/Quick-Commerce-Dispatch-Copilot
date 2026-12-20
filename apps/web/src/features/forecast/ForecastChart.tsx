@@ -1,0 +1,133 @@
+import type { ForecastBucketDTO } from "../../api/types";
+import { formatCairoTime } from "../../lib/format";
+
+const WIDTH = 760;
+const HEIGHT = 320;
+const MARGIN = { top: 28, right: 18, bottom: 56, left: 48 };
+
+interface ForecastChartProps {
+  buckets: ForecastBucketDTO[];
+}
+
+export function ForecastChart({ buckets }: ForecastChartProps) {
+  const innerWidth = WIDTH - MARGIN.left - MARGIN.right;
+  const innerHeight = HEIGHT - MARGIN.top - MARGIN.bottom;
+  const maxValue = Math.max(
+    ...buckets.map((bucket) => bucket.yhat_upper ?? bucket.yhat),
+    1
+  );
+  const roundedMax = Math.ceil(maxValue / 10) * 10;
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((ratio) => Math.round(roundedMax * ratio));
+  const slotWidth = innerWidth / Math.max(buckets.length, 1);
+  const barWidth = Math.min(46, Math.max(20, slotWidth * 0.42));
+
+  const yFor = (value: number) => MARGIN.top + innerHeight - (value / roundedMax) * innerHeight;
+
+  return (
+    <div className="forecast-chart-wrap">
+      <svg
+        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+        className="forecast-chart"
+        role="img"
+        aria-label={`Forecast chart showing ${buckets.length} demand buckets with prediction intervals`}
+        data-testid="forecast-chart"
+      >
+        {ticks.map((tick) => {
+          const y = yFor(tick);
+          return (
+            <g key={tick}>
+              <line
+                x1={MARGIN.left}
+                x2={WIDTH - MARGIN.right}
+                y1={y}
+                y2={y}
+                className="chart-grid-line"
+              />
+              <text x={MARGIN.left - 10} y={y + 4} textAnchor="end" className="chart-axis-label">
+                {tick}
+              </text>
+            </g>
+          );
+        })}
+
+        {buckets.map((bucket, index) => {
+          const centerX = MARGIN.left + slotWidth * index + slotWidth / 2;
+          const barX = centerX - barWidth / 2;
+          const barY = yFor(bucket.yhat);
+          const barHeight = MARGIN.top + innerHeight - barY;
+          const lowerY = yFor(bucket.yhat_lower ?? bucket.yhat);
+          const upperY = yFor(bucket.yhat_upper ?? bucket.yhat);
+          const zoneTone = index % 2 === 0 ? "a" : "b";
+
+          return (
+            <g key={`${bucket.zone_id}-${bucket.bucket_start}`} className="chart-bar-group">
+              <title>
+                {`Zone ...${bucket.zone_id.slice(-6)} · ${formatCairoTime(bucket.bucket_start)} EET · ${bucket.yhat.toFixed(1)} predicted (${bucket.yhat_lower?.toFixed(1) ?? "-"}–${bucket.yhat_upper?.toFixed(1) ?? "-"})`}
+              </title>
+              <rect
+                x={barX}
+                y={barY}
+                width={barWidth}
+                height={Math.max(2, barHeight)}
+                rx={5}
+                className={`chart-bar chart-bar--${zoneTone}`}
+              />
+              <line
+                x1={centerX}
+                x2={centerX}
+                y1={upperY}
+                y2={lowerY}
+                className="chart-whisker"
+              />
+              <line
+                x1={centerX - 8}
+                x2={centerX + 8}
+                y1={upperY}
+                y2={upperY}
+                className="chart-whisker"
+              />
+              <line
+                x1={centerX - 8}
+                x2={centerX + 8}
+                y1={lowerY}
+                y2={lowerY}
+                className="chart-whisker"
+              />
+              <circle cx={centerX} cy={barY} r={3.5} className="chart-point" />
+              <text x={centerX} y={barY - 12} textAnchor="middle" className="chart-value-label">
+                {bucket.yhat.toFixed(1)}
+              </text>
+              <text
+                x={centerX}
+                y={HEIGHT - MARGIN.bottom + 22}
+                textAnchor="middle"
+                className="chart-axis-label"
+              >
+                ...{bucket.zone_id.slice(-6)}
+              </text>
+              <text
+                x={centerX}
+                y={HEIGHT - MARGIN.bottom + 38}
+                textAnchor="middle"
+                className="chart-axis-label chart-axis-label--muted"
+              >
+                {formatCairoTime(bucket.bucket_start)}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+      <div className="chart-legend" aria-hidden="true">
+        <span>
+          <span className="chart-legend__swatch chart-legend__swatch--a" /> Zone demand bucket A
+        </span>
+        <span>
+          <span className="chart-legend__swatch chart-legend__swatch--b" /> Zone demand bucket B
+        </span>
+        <span>
+          <span className="chart-legend__whisker" /> Prediction interval
+        </span>
+      </div>
+    </div>
+  );
+}

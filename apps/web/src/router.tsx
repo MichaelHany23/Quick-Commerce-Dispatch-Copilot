@@ -1,24 +1,26 @@
-import { createBrowserRouter } from "react-router-dom";
+import { createBrowserRouter, Navigate } from "react-router-dom";
+import { AppShell } from "./components/AppShell";
+import { CopilotPage } from "./features/copilot/CopilotPage";
+import { ForecastPage } from "./features/forecast/ForecastPage";
+import { NotFoundPage } from "./features/not-found/NotFoundPage";
+import { OrdersPage } from "./features/orders/OrdersPage";
 import { OverviewPage } from "./features/overview/OverviewPage";
+import { RidersPage } from "./features/riders/RidersPage";
+import { SettingsPage } from "./features/settings/SettingsPage";
 
 export const router = createBrowserRouter([
   {
     path: "/",
-    element: <OverviewPage />,
-  },
-  {
-    path: "/overview",
-    element: <OverviewPage />,
-  },
-  {
-    path: "*",
-    element: (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="text-center">
-          <h1 className="text-4xl font-bold text-foreground mb-2">404</h1>
-          <p className="text-muted-foreground">Page not found</p>
-        </div>
-      </div>
-    ),
+    element: <AppShell />,
+    children: [
+      { index: true, element: <Navigate to="/overview" replace /> },
+      { path: "overview", element: <OverviewPage /> },
+      { path: "orders", element: <OrdersPage /> },
+      { path: "riders", element: <RidersPage /> },
+      { path: "forecast", element: <ForecastPage /> },
+      { path: "copilot", element: <CopilotPage /> },
+      { path: "settings", element: <SettingsPage /> },
+      { path: "*", element: <NotFoundPage /> },
+    ],
   },
 ]);
