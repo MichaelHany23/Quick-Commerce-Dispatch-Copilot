@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Annotated, cast
 
-from dispatchiq_core.models import Principal
+from dispatchiq_core.models import Principal, UserRole
 from dispatchiq_core.ports import Clock
 from dispatchiq_persistence.repositories.orders import SqlAlchemyOrderUnitOfWork
 from dispatchiq_persistence.repositories.plans import SqlAlchemyDispatchUnitOfWork
@@ -32,8 +33,23 @@ class ProblemError(Exception):
         self.detail = detail
 
 
-def get_current_principal() -> Principal:
-    """Deny requests until the U05 authentication adapter overrides this dependency."""
+def local_demo_principal(clock: Clock) -> Principal:
+    """Return the synthetic local-only dispatcher principal for explicit local demo mode."""
+    return Principal(
+        actor_id="local-demo-dispatcher",
+        roles=frozenset({UserRole.DISPATCHER}),
+        store_ids=None,
+        expires_at=clock.now_utc() + timedelta(days=1),
+    )
+
+
+def get_current_principal(request: Request) -> Principal:
+    """Deny requests unless LOCAL_DEMO_AUTH is explicitly enabled with APP_ENV=local."""
+    settings = getattr(request.app.state, "settings", None)
+    if settings is not None and settings.local_demo_auth:
+        if settings.app_env != "local":
+            raise ValueError("LOCAL_DEMO_AUTH can only be enabled when APP_ENV=local")
+        return local_demo_principal(get_clock(request))
     raise ProblemError(
         status=401,
         code="unauthenticated",
@@ -97,4 +113,5 @@ __all__ = [
     "get_dispatch_unit_of_work_factory",
     "get_order_service",
     "get_order_unit_of_work_factory",
+    "local_demo_principal",
 ]

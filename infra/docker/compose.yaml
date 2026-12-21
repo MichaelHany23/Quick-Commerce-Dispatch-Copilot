@@ -21,5 +21,104 @@ services:
       start_period: 10s
     restart: unless-stopped
 
+  migrate:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.simulator
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-dispatchiq}@db:5432/${POSTGRES_DB:-dispatchiq}
+    command: ["/app/.venv/bin/alembic", "-c", "infra/db/alembic.ini", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  seed:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.simulator
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-dispatchiq}@db:5432/${POSTGRES_DB:-dispatchiq}
+    command:
+      - "/app/.venv/bin/python"
+      - "-m"
+      - "dispatchiq_simulator.seed_demo"
+      - "--day"
+      - "${DEMO_DAY:-2026-12-13}"
+      - "--seed"
+      - "${DEMO_SEED:-1234}"
+      - "--scale"
+      - "${DEMO_SCALE:-small}"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
+  api:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.api
+    environment:
+      APP_ENV: local
+      LOCAL_DEMO_AUTH: "true"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-dispatchiq}@db:5432/${POSTGRES_DB:-dispatchiq}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://127.0.0.1:5173,http://localhost:5173}
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - /app/.venv/bin/python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3)
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.worker
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-dispatchiq}@db:5432/${POSTGRES_DB:-dispatchiq}
+      WORKER_ID: ${WORKER_ID:-worker-local-1}
+      WORKER_POLL_INTERVAL_S: ${WORKER_POLL_INTERVAL_S:-1}
+      WORKER_LEASE_DURATION_S: ${WORKER_LEASE_DURATION_S:-30}
+      SOLVER_TIMEOUT_MS: ${SOLVER_TIMEOUT_MS:-6000}
+      WORKER_MAX_CONCURRENT_JOBS: ${WORKER_MAX_CONCURRENT_JOBS:-1}
+      DISPATCH_BOUNDS_MIN_LATITUDE: "30.0"
+      DISPATCH_BOUNDS_MIN_LONGITUDE: "31.2"
+      DISPATCH_BOUNDS_MAX_LATITUDE: "30.1"
+      DISPATCH_BOUNDS_MAX_LONGITUDE: "31.3"
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.web
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://127.0.0.1:8000}
+        VITE_OVERVIEW_MODE: ${VITE_OVERVIEW_MODE:-live}
+    ports:
+      - "127.0.0.1:${WEB_PORT:-5173}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+    restart: unless-stopped
+
 volumes:
   postgres_data:

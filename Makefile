@@ -1,4 +1,4 @@
-.PHONY: setup lint test db-up db-down
+.PHONY: setup lint test db-up db-down demo-up sim-day demo-down demo-reset
 
 setup:
 	uv sync --all-packages --locked
@@ -20,3 +20,15 @@ db-up:
 
 db-down:
 	docker compose -f infra/docker/compose.yaml down
+
+demo-up:
+	docker compose -f infra/docker/compose.yaml up --build --wait
+
+sim-day:
+	docker compose -f infra/docker/compose.yaml run --rm seed
+
+demo-down:
+	docker compose -f infra/docker/compose.yaml down
+
+demo-reset:
+	docker compose -f infra/docker/compose.yaml down --volumes

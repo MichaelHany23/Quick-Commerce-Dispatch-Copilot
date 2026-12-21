@@ -66,3 +66,6 @@ jobs:
 
       - name: Run tests
         run: make test
+
+      - name: Verify T08 local demo end-to-end slice
+        run: uv run pytest apps/api/tests/integration/test_local_demo_slice.py -v
