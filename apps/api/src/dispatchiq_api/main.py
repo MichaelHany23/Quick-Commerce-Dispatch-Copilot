@@ -20,6 +20,7 @@ from starlette.responses import JSONResponse, Response
 from dispatchiq_api.dependencies import ProblemError, get_clock, get_current_principal
 from dispatchiq_api.routers.dispatch import router as dispatch_router
 from dispatchiq_api.routers.orders import router as orders_router
+from dispatchiq_api.routers.stream import router as stream_router
 from dispatchiq_api.schemas import FieldError, ProblemDetails, build_openapi_spec
 from dispatchiq_api.services.orders import SystemClock
 from dispatchiq_api.settings import APISettings
@@ -265,6 +266,7 @@ def create_app(
 
     app.include_router(orders_router)
     app.include_router(dispatch_router)
+    app.include_router(stream_router)
     app.dependency_overrides.clear()
 
     def _canonical_openapi() -> dict[str, Any]:
