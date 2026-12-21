@@ -1,4 +1,4 @@
-"""FastAPI dependency providers for the orders runtime."""
+"""FastAPI dependency providers for the orders and dispatch runtime."""
 
 from __future__ import annotations
 
@@ -7,12 +7,17 @@ from typing import Annotated, cast
 from dispatchiq_core.models import Principal
 from dispatchiq_core.ports import Clock
 from dispatchiq_persistence.repositories.orders import SqlAlchemyOrderUnitOfWork
+from dispatchiq_persistence.repositories.plans import SqlAlchemyDispatchUnitOfWork
 from fastapi import Depends, Request
 from sqlalchemy.orm import Session, sessionmaker
 
 from dispatchiq_api.services.orders import (
     OrderService,
     OrderUnitOfWorkFactory,
+)
+from dispatchiq_api.services.plans import (
+    DispatchService,
+    DispatchUnitOfWorkFactory,
 )
 
 
@@ -64,10 +69,32 @@ def get_order_service(
     return OrderService(unit_of_work_factory=unit_of_work_factory, clock=clock)
 
 
+def get_dispatch_unit_of_work_factory(request: Request) -> DispatchUnitOfWorkFactory:
+    """Build a per-transaction dispatch unit of work using the app session factory."""
+    session_factory = getattr(request.app.state, "session_factory", None)
+    if session_factory is None:
+        raise RuntimeError("Database session factory is not configured")
+    factory = cast(sessionmaker[Session], session_factory)
+    clock = get_clock(request)
+    return lambda: SqlAlchemyDispatchUnitOfWork(factory, clock=clock)
+
+
+def get_dispatch_service(
+    unit_of_work_factory: Annotated[
+        DispatchUnitOfWorkFactory, Depends(get_dispatch_unit_of_work_factory)
+    ],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> DispatchService:
+    """Construct the dispatch application service for a request."""
+    return DispatchService(unit_of_work_factory=unit_of_work_factory, clock=clock)
+
+
 __all__ = [
     "ProblemError",
     "get_clock",
     "get_current_principal",
+    "get_dispatch_service",
+    "get_dispatch_unit_of_work_factory",
     "get_order_service",
     "get_order_unit_of_work_factory",
 ]

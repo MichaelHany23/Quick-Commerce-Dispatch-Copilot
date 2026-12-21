@@ -18,6 +18,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import JSONResponse, Response
 
 from dispatchiq_api.dependencies import ProblemError, get_clock, get_current_principal
+from dispatchiq_api.routers.dispatch import router as dispatch_router
 from dispatchiq_api.routers.orders import router as orders_router
 from dispatchiq_api.schemas import FieldError, ProblemDetails, build_openapi_spec
 from dispatchiq_api.services.orders import SystemClock
@@ -32,6 +33,7 @@ _STATUS_BY_ERROR_CODE: dict[str, int] = {
     "out_of_bounds_location": 422,
     "unknown_entity": 404,
     "order_not_found": 404,
+    "job_not_found": 404,
     "forbidden": 403,
     "unauthenticated": 401,
     "idempotency_conflict": 409,
@@ -262,6 +264,7 @@ def create_app(
         )
 
     app.include_router(orders_router)
+    app.include_router(dispatch_router)
     app.dependency_overrides.clear()
 
     def _canonical_openapi() -> dict[str, Any]:
