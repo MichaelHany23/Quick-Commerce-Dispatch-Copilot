@@ -102,7 +102,7 @@ dispatchiq/
     prometheus/{prometheus.yml,alert-rules.yml}
     grafana/dashboards/
   data/{README.md,manifests/,scripts/{fetch_cairo_osm,build_routing_asset}.py,raw,processed,benchmarks/{solomon,golden}}/
-  evals/{copilot_150.jsonl,run_dispatch_benchmark.py,run_copilot_eval.py,reports/}
+  evals/{copilot_150.jsonl,run_dispatch_benchmark.py,run_forecast_ablation.py,run_copilot_eval.py,run_all.py,reports/{benchmark,copilot,ablation,unified}/,tests/{test_forecast_ablation,test_copilot_eval,test_run_all}.py}
   tests/load/locustfile.py
   notebooks/eda/dispatch_insights.ipynb
   tests/chaos/test_degraded_modes.py
@@ -152,6 +152,7 @@ The section 14 task IDs in the blueprint are authoritative. This map reserves pa
 | M04 | forecasting `registry.py`, artifact manifest/schema, `docs/model-cards/{demand,travel-time,late-risk}.md`, promotion tests |
 | M05 | forecasting `inference.py`; API `routers/forecasts.py`, `services/forecasts.py`, forecast tests |
 | M06 | `notebooks/eda/dispatch_insights.ipynb` and `docs/insight-report.md` |
+| M07 | `evals/run_forecast_ablation.py`, `evals/tests/test_forecast_ablation.py`, `evals/reports/ablation/` |
 | U01 | web `src/app/`, `router.tsx` localization integration, `i18n.ts`, `styles.css`, `components/AppShell.tsx`, locale JSON |
 | U02 | web overview/map feature files, `ConnectionStatus.tsx`, map/replay browser tests |
 | U03 | web `features/orders/`, `features/riders/`, table/export/action tests |
@@ -163,7 +164,8 @@ The section 14 task IDs in the blueprint are authoritative. This map reserves pa
 | C02 | copilot `validate.py`, deterministic validator tests |
 | C03 | copilot `providers.py`, `settings.py`, gateway health/provider integration tests |
 | C04 | API `routers/copilot.py`, `services/copilot.py`; web `features/copilot/`; confirmation/audit integration tests |
-| C05 | `evals/run_copilot_eval.py`, copilot evaluation/adversarial tests, generated reports |
+| C05 | `evals/run_copilot_eval.py`, `evals/tests/test_copilot_eval.py`, copilot evaluation/adversarial tests, `evals/reports/copilot/` |
+| E01 | `evals/run_all.py`, `evals/tests/test_run_all.py`, `evals/reports/unified/`, Makefile `eval` target (coordinate with integration owner) |
 | R01 | API/worker `observability.py`, API `routers/metrics.py`, `infra/prometheus/`, `infra/grafana/`, alert tests |
 | R02 | `infra/ci/backup.py`, `infra/ci/restore.py`, backup/restore runbook and non-production restore tests |
 | R03 | `tests/load/locustfile.py`, `tests/chaos/test_degraded_modes.py`, security test configuration and reports |
@@ -273,6 +275,9 @@ Migration files are append-only after merge. Never edit an applied migration to 
 | `packages/forecasting/tests/test_features.py`, `test_dataset_splits.py`, `test_demand.py`, `test_travel_time_risk.py`, `test_evaluate.py`, `test_registry_inference.py` | fixed synthetic event fixture and shifted leakage fixtures | feature, split, model, evaluation, promotion, serving evidence | offline/online contract and no promotion on regression |
 | `notebooks/eda/` | versioned synthetic dataset reference | exploratory analysis only, re-runnable; production calculations live in package scripts | notebook clean-run check; no hidden local paths |
 | `docs/insight-report.md` | generated evaluation/EDA outputs with run IDs | honest written findings, uncertainty, limitations, reproduction commands | every displayed number traces to a report artifact |
+| `evals/run_forecast_ablation.py` | identical event logs/configs/seeds, forecast/travel-time/late-risk artifact versions, greedy and no-signal/signal-enabled optimizer selectors | per-day paired differences, confidence intervals, methodology, negative/inconclusive status, and reproducibility metadata | fixed-seed repeatability; no report when a variant fails; predictions only as-of decision time |
+| `evals/tests/test_forecast_ablation.py` | tiny fixed replay fixtures and fake forecast artifacts | ablation selector, as-of alignment, paired-difference and failed-run behavior evidence | deterministic values and no live model/network dependency |
+| `evals/reports/ablation/` | generated variant results and fixed configs/seeds | generated forecast-ablation reports | generated outputs are not hand-edited |
 
 N-HiTS/QLoRA are optional follow-ups. They must not block seasonal-naive/LightGBM, baseline copilot, or the working thin slice.
 
@@ -349,9 +354,19 @@ N-HiTS/QLoRA are optional follow-ups. They must not block seasonal-naive/LightGB
 | `.../validate.py` | parsed action, current entity snapshot, principal/plan version | validated proposal or explicit clarify/refuse response | unknown/ambiguous entity, role, range, stale version |
 | `.../service.py` | user request and read-only context | proposal/read-only explanation; calls API only for permitted preview reads | never calls mutation endpoint before confirmation |
 | `apps/copilot_gateway/tests/unit/test_parse.py`, `test_validate.py`, `tests/integration/test_providers.py`, `test_service.py` | fake providers, labeled cases, injection strings | safety/availability evidence | PC-off fallback and no side effects |
-| `evals/copilot_150.jsonl` | authored, reviewed synthetic examples | exactly 150 labeled records with category/locale/expected intent and expected typed result | schema validator, category counts, no personal data |
-| `evals/run_copilot_eval.py` | labeled cases, model/provider, prompt/schema versions | per-category scores and latency report with hashes; fixture-only mode for CI and live mode for local machine | fixture mode is deterministic; live mode reports model unavailable instead of success |
-| `evals/reports/copilot/` | model/prompt/schema/eval hashes | generated evaluation reports | output generated by command, not manually edited |
+| `evals/copilot_150.jsonl` | authored, reviewed synthetic examples across English, Arabic, Franco-Arabic, and mixed input | exactly 150 labeled records with category/locale/expected intent, expected typed result, and adversarial/injection/direct-mutation cases | schema validator, category/locale counts, no personal data |
+| `evals/run_copilot_eval.py` | labeled cases, model/provider, prompt/schema versions, mode (`fixture` or `live`) | per-category and per-locale scores for schema validity, exact action match, entity resolution, clarification/refusal correctness, unsafe-action refusal, ambiguous clarification, fallback rate, latency, and cost per proposal; hashes; fixture CI mode and local live mode | fixture mode is deterministic; live mode labels model-unavailable failures instead of reporting success; no state mutation |
+| `evals/tests/test_copilot_eval.py` | fixture cases/outputs, malformed outputs, ambiguous/adversarial/injection inputs, failing provider fake | guardrail metric, locale breakdown, fallback, stale-version, and report-hash tests | deterministic and no live LLM dependency |
+| `evals/reports/copilot/` | model/prompt/schema/eval-set hashes and fixture/live mode label | generated evaluation reports | output generated by command, not manually edited |
+
+### Evaluation and evidence harness
+
+| File | Input | Output / responsibility | Required tests |
+| --- | --- | --- | --- |
+| `evals/run_all.py` | explicit config/seed inputs, selected component runners (`run_dispatch_benchmark.py`, `run_forecast_ablation.py`, `run_copilot_eval.py`), mode (`fixture` or opt-in `live` where applicable), and output directory | generated `report.json` plus `report.md` containing git commit SHA, config/input hashes, seeds, component report hashes, dispatch and forecasting metrics with paired differences/intervals where applicable, copilot safety/accuracy metrics, explicit negative/inconclusive outcomes, synthetic-data disclosure, limitations, and reproduction command; exits nonzero without a success-shaped report when any input/component fails | fixed-seed fixture report reproduces identical metrics/hashes; missing or failing component exits nonzero with no success report; fixture and live evidence are labeled separately; no hard-coded metrics |
+| `evals/tests/test_run_all.py` | tiny component runners, fixed fixture reports, and a failing runner | unified report schema, hashing, aggregation, failure-propagation, and mode-labeling evidence | deterministic; no live model, DB, or network dependency |
+| `evals/reports/unified/` | generated report ID with component report hashes | versioned unified reports in JSON and Markdown | generated by command; never hand-edited |
+| `Makefile` (`eval` target only) | fixed fixture invocation of `uv run python evals/run_all.py` with documented arguments | convenience target that never defaults to live model calls or network requirements | exits nonzero when the harness fails; edit coordinated with integration owner/P03 |
 
 ### Web application
 
@@ -427,7 +442,7 @@ N-HiTS/QLoRA are optional follow-ups. They must not block seasonal-naive/LightGB
 | `docs/model-cards/{demand,travel-time,late-risk}.md` | training/evaluation run IDs, data scope, intended use and limitations | versioned model cards with metrics, risks, owner and retraining trigger | values match logged run; no unsupported generalization |
 | `docs/user-guide/` | tested UI flows | dispatcher/admin walkthroughs | screenshots match current release |
 | `notebooks/eda/dispatch_insights.ipynb` | versioned synthetic data reference and package functions | exploratory, re-runnable analysis notebook; production calculations remain in packages | clean-run check; no hidden local paths or production logic |
-| `evals/reports/` | versioned benchmark/model/coprocessor run metadata | generated reports with hashes | no hand-edited values |
+| `evals/reports/{benchmark,copilot,ablation,unified}/` | versioned benchmark/model/coprocessor run metadata | generated reports with hashes | no hand-edited values |
 | `tests/load/locustfile.py` | staging URL, test principal, workload profile | load results for 50 dashboard clients and 500 orders/minute target | no production default; report resource/latency/error percentiles |
 | `tests/chaos/test_degraded_modes.py` | isolated Compose services and failure-injection switches | verified worker/DB/LLM/SSE fallback behavior and evidence | must reject production endpoints and clean up injected faults |
 
