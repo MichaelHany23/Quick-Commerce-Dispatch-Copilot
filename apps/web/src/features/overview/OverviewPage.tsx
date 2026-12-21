@@ -1,29 +1,88 @@
-import { PrototypeBoundary, usePrototype } from "../../app/PrototypeProvider";
+import { useCallback, useMemo } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { usePrototype, PrototypeBoundary } from "../../app/PrototypeProvider";
 import { SCENARIO_OPTIONS } from "../../app/prototype-options";
 import type { MockScenario } from "../../api/mock-adapter";
-import type { ForecastResponse, PlanCurrentResponse } from "../../api/types";
+import type { ForecastResponse, KPIResponse, UUID } from "../../api/types";
 import {
   EmptyForecastState,
-  EmptyPlanState,
   ErrorState,
   EventFeed,
   Icon,
   LoadingSkeleton,
-  type IconName,
 } from "../../components";
 import { CairoMap } from "../map/CairoMap";
-import { formatCairoTime, formatSeconds, shortId } from "../../lib/format";
-import { useCurrentPlan, useForecast, useKPIs, useOverview } from "./useOverview";
+import { formatCairoClock, formatCairoTime, shortId } from "../../lib/format";
+import { KPICard, PlanCard } from "./OverviewCards";
+import {
+  fetchLiveOverviewSnapshot,
+  useCurrentPlan,
+  useForecast,
+  useKPIs,
+  useLiveOverview,
+  useOverview,
+} from "./useOverview";
+import {
+  useLiveUpdates,
+  type LiveUpdateOptions,
+  type LiveUpdatesController,
+} from "./useLiveUpdates";
 
-export function OverviewPage() {
+export type OverviewMode = "prototype" | "live";
+
+export interface OverviewPageProps {
+  /**
+   * Explicit overview mode. When omitted, `VITE_OVERVIEW_MODE=live` or the
+   * `?mode=live` query parameter selects live API/SSE mode; otherwise the
+   * offline prototype fixtures remain the default.
+   */
+  mode?: OverviewMode;
+  storeId?: UUID;
+  liveOptions?: LiveUpdateOptions;
+}
+
+export function resolveOverviewMode(): OverviewMode {
+  const env = import.meta.env as Record<string, string | undefined>;
+  if (env.VITE_OVERVIEW_MODE === "live") return "live";
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("mode") === "live") return "live";
+  } catch {
+    // Non-browser or restricted environments keep the prototype default.
+  }
+  return "prototype";
+}
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function resolveOverviewStoreId(explicitStoreId?: UUID): UUID | undefined {
+  if (explicitStoreId) return explicitStoreId;
+  try {
+    const raw = new URLSearchParams(window.location.search).get("store_id")?.trim();
+    if (raw && UUID_PATTERN.test(raw)) {
+      return raw;
+    }
+  } catch {
+    // Non-browser or restricted environments omit query store scoping.
+  }
+  return undefined;
+}
+
+export function OverviewPage({ mode, storeId, liveOptions }: OverviewPageProps = {}) {
+  const resolvedMode = mode ?? resolveOverviewMode();
+  const resolvedStoreId = resolveOverviewStoreId(storeId);
+  if (resolvedMode === "live") {
+    return <LiveOverviewContent storeId={resolvedStoreId} liveOptions={liveOptions} />;
+  }
   return (
     <PrototypeBoundary>
-      <OverviewContent />
+      <PrototypeOverviewContent />
     </PrototypeBoundary>
   );
 }
 
-function OverviewContent() {
+function PrototypeOverviewContent() {
   const {
     scenario,
     setScenario: setPrototypeScenario,
@@ -69,12 +128,12 @@ function OverviewContent() {
   const handleRetry = () => {
     void refetch();
     void refetchKpis();
-    void refetchPlan();
     void refetchForecast();
+    void refetchPlan();
   };
 
   return (
-    <div className="page overview-page" data-testid="overview-page">
+    <div className="page overview-page" data-testid="overview-page" data-mode="prototype">
       <header className="page-header">
         <div>
           <p className="eyebrow">
@@ -123,121 +182,22 @@ function OverviewContent() {
         <ErrorState error={overviewError} onRetry={handleRetry} testId="overview-error" />
       )}
 
-      <section className="kpi-section" aria-label="Key performance indicators">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">Rolling 24 hours</p>
-            <h2>Operations pulse</h2>
-          </div>
-          <div className="freshness-row">
-            <span className="muted-copy">KPI freshness</span>
-            <span
-              className={`freshness-pill freshness-pill--${kpis?.freshness_status ?? "unknown"}`}
-              data-testid="kpi-freshness"
-            >
-              {kpis?.freshness_status ?? "unknown"}
-            </span>
-          </div>
-        </div>
-
-        <div className="kpi-grid" data-testid="kpi-cards">
-          <KPICard
-            title="Total Orders"
-            value={kpis?.total_orders ?? 0}
-            sublabel="Orders ingested in window"
-            icon="orders"
-            tone="primary"
-            loading={kpisLoading}
-            error={kpisError ?? null}
-            onRetry={handleRetry}
-            testId="kpi-total-orders"
-          />
-          <KPICard
-            title="Delivered"
-            value={kpis?.delivered_orders ?? 0}
-            sublabel="Completed deliveries"
-            icon="check"
-            tone="success"
-            loading={kpisLoading}
-            error={kpisError ?? null}
-            onRetry={handleRetry}
-            testId="kpi-delivered"
-          />
-          <KPICard
-            title="Late Orders"
-            value={kpis?.late_orders ?? 0}
-            sublabel="Outside promised window"
-            icon="alert"
-            tone={kpis && kpis.late_orders > 0 ? "warning" : "neutral"}
-            loading={kpisLoading}
-            error={kpisError ?? null}
-            onRetry={handleRetry}
-            testId="kpi-late"
-          />
-          <KPICard
-            title="On-Time Rate"
-            value={
-              kpis?.on_time_rate != null ? `${(kpis.on_time_rate * 100).toFixed(1)}%` : "—"
-            }
-            sublabel="Against promise window"
-            icon="activity"
-            tone="info"
-            loading={kpisLoading}
-            error={kpisError ?? null}
-            onRetry={handleRetry}
-            testId="kpi-on-time"
-          />
-          <KPICard
-            title="Active Riders"
-            value={availableRiders}
-            sublabel="Available for assignment"
-            icon="riders"
-            tone="primary"
-            loading={kpisLoading}
-            error={kpisError ?? null}
-            onRetry={handleRetry}
-            testId="kpi-active-riders"
-          />
-          <KPICard
-            title="Rider Utilization"
-            value={
-              kpis?.rider_utilization != null
-                ? `${(kpis.rider_utilization * 100).toFixed(0)}%`
-                : "—"
-            }
-            sublabel="Fleet capacity in use"
-            icon="capacity"
-            tone="info"
-            loading={kpisLoading}
-            error={kpisError ?? null}
-            onRetry={handleRetry}
-            testId="kpi-utilization"
-          />
-        </div>
-      </section>
+      <OverviewKpiSection
+        kpis={kpis}
+        loading={kpisLoading}
+        error={kpisError ?? null}
+        availableRiders={availableRiders}
+        freshnessOverride={liveFreshnessOverride(null)}
+        onRetry={handleRetry}
+      />
 
       <div className="overview-grid">
         <section className="panel overview-span-8 map-panel">
-          <div className="panel-header">
-            <div>
-              <p className="eyebrow">Spatial view</p>
-              <h2>Cairo Operations Map</h2>
-              <p className="panel-subtitle">
-                Dark store, live riders, customer orders, and the current planned routes.
-              </p>
-            </div>
-            <div className="map-panel__meta">
-              <span className="chip">
-                <Icon name="riders" size={13} /> {availableRiders} available
-              </span>
-              <span className="chip">
-                <Icon name="orders" size={13} /> {visibleOrders.length} orders
-              </span>
-              <a href="/orders" className="text-link">
-                Inspect orders <Icon name="chevronRight" size={13} />
-              </a>
-            </div>
-          </div>
+          <MapPanelHeader
+            availableRiders={availableRiders}
+            orderCount={visibleOrders.length}
+            metaChips={[]}
+          />
           <CairoMap
             orders={visibleOrders}
             riders={visibleRiders}
@@ -281,7 +241,6 @@ function OverviewContent() {
             loading={forecastLoading}
             error={forecastError ?? null}
             onRetry={handleRetry}
-            testId="forecast-card"
           />
         </section>
 
@@ -310,202 +269,551 @@ function OverviewContent() {
   );
 }
 
-interface KPICardProps {
-  title: string;
-  value: string | number;
-  sublabel: string;
-  icon: IconName;
-  tone: "primary" | "success" | "warning" | "info" | "neutral";
-  loading: boolean;
-  error: Error | null;
-  onRetry: () => void;
-  testId: string;
+function liveFreshnessOverride(live: LiveUpdatesController | null): string | null {
+  if (!live) return null;
+  if (live.connection === "disconnected") return "disconnected";
+  if (live.connection === "reconnecting") return "reconnecting";
+  if (live.connection === "polling") return "polling";
+  if (live.stale) return "stale";
+  return null;
 }
 
-function KPICard({
-  title,
-  value,
-  sublabel,
-  icon,
-  tone,
-  loading,
-  error,
-  onRetry,
-  testId,
-}: KPICardProps) {
+interface LiveOverviewContentProps {
+  storeId?: UUID;
+  liveOptions?: LiveUpdateOptions;
+}
+
+function LiveOverviewContent({ storeId, liveOptions }: LiveOverviewContentProps) {
+  const queryClient = useQueryClient();
+  const queryKey = useMemo(
+    () => ["overview", "live", storeId ?? "all"] as const,
+    [storeId]
+  );
+
+  const snapshotQuery = useLiveOverview(storeId, true);
+
+  const refreshSnapshot = useCallback(async () => {
+    const snapshot = await fetchLiveOverviewSnapshot(storeId);
+    queryClient.setQueryData(queryKey, snapshot);
+  }, [queryClient, queryKey, storeId]);
+
+  const live = useLiveUpdates({
+    enabled: true,
+    storeId,
+    onRefresh: refreshSnapshot,
+    options: liveOptions,
+  });
+
+  const snapshot = snapshotQuery.data;
+  const orders = snapshot?.orders ?? [];
+  const plan = snapshot?.plan;
+  const kpis = snapshot?.kpis;
+  const assignments = plan?.plan?.assignments ?? [];
+  const availableRiders = new Set(assignments.map((assignment) => assignment.rider_id)).size;
+  const snapshotError = snapshotQuery.error instanceof Error ? snapshotQuery.error : null;
+  const isLoading = snapshotQuery.isLoading && !snapshot;
+
+  const handleRetry = () => {
+    void snapshotQuery.refetch();
+    live.retry();
+  };
+
+  const freshnessOverride = liveFreshnessOverride(live);
+  const liveStale = live.stale || live.connection === "disconnected";
+
   return (
-    <article className={`kpi-card kpi-card--${tone}`} data-testid={testId}>
-      {error ? (
-        <ErrorState error={error} onRetry={onRetry} retryLabel="Retry" testId={`${testId}-error`} />
-      ) : loading ? (
-        <LoadingSkeleton variant="kpi" count={1} />
-      ) : (
-        <>
-          <div className="kpi-card__top">
-            <span className="kpi-card__icon" aria-hidden="true">
-              <Icon name={icon} size={17} />
-            </span>
-            <span className="kpi-card__label">{title}</span>
-          </div>
-          <div className="kpi-card__value">{value}</div>
-          <div className="kpi-card__sub">{sublabel}</div>
-        </>
+    <div
+      className="page overview-page"
+      data-testid="overview-page"
+      data-mode="live"
+      data-stale={liveStale ? "true" : "false"}
+    >
+      <header className="page-header">
+        <div>
+          <p className="eyebrow">
+            <Icon name="activity" size={14} /> Operations pulse · Cairo
+          </p>
+          <h1 className="page-title">Dispatch Overview</h1>
+          <p className="page-subtitle">
+            Live operations snapshot from the API and SSE stream.
+            {storeId ? ` Store ${shortId(storeId)}.` : " All permitted stores."}
+          </p>
+        </div>
+        <div className="page-actions">
+          <LiveConnectionBadge live={live} />
+          <button
+            type="button"
+            onClick={handleRetry}
+            disabled={snapshotQuery.isFetching}
+            className="button button--secondary"
+            data-testid="refresh-button"
+          >
+            <Icon name="refresh" size={15} />
+            Refresh
+          </button>
+        </div>
+      </header>
+
+      {snapshotError && (
+        <ErrorState
+          error={snapshotError}
+          onRetry={handleRetry}
+          testId="overview-error"
+        />
       )}
-    </article>
+
+      {liveStale && (
+        <div
+          role="status"
+          className="badge badge--warning"
+          data-testid="live-stale-banner"
+          style={{ alignSelf: "flex-start" }}
+        >
+          <Icon name="alert" size={13} />{" "}
+          {live.connection === "disconnected"
+            ? "Disconnected — showing the last loaded snapshot as stale."
+            : "Data is stale — no stream activity within the freshness window."}
+        </div>
+      )}
+
+      <OverviewKpiSection
+        kpis={kpis}
+        loading={isLoading}
+        error={snapshotError}
+        availableRiders={availableRiders}
+        activeRidersSublabel="Assigned in current plan"
+        freshnessOverride={freshnessOverride}
+        onRetry={handleRetry}
+      />
+
+      <div className="overview-grid">
+        <section className="panel overview-span-8 map-panel">
+          <MapPanelHeader
+            availableRiders={availableRiders}
+            orderCount={orders.length}
+            metaChips={[
+              `${availableRiders} riders in plan`,
+              "Rider layer derived from current plan",
+            ]}
+          />
+          <CairoMap orders={orders} riders={[]} assignments={assignments} />
+        </section>
+
+        <div className="overview-span-4 overview-side">
+          <PlanCard
+            plan={plan}
+            loading={isLoading}
+            error={snapshotError}
+            onRetry={handleRetry}
+            testId="plan-card"
+            simulatedVersion={0}
+          />
+          <LiveStreamPanel live={live} onRetry={handleRetry} />
+        </div>
+
+        <section className="panel overview-span-8 forecast-panel" data-testid="forecast-card">
+          <div className="panel-header">
+            <div>
+              <p className="eyebrow">Prediction</p>
+              <h2>Demand Forecast (Next 60 min)</h2>
+              <p className="panel-subtitle">
+                Forecast delivery is not part of the live thin slice yet.
+              </p>
+            </div>
+          </div>
+          <div className="panel-body" data-testid="forecast-card-unavailable">
+            <EmptyForecastState testId="forecast-card-empty" />
+            <p className="muted-copy">
+              The baseline API exposes orders, plan, KPI, jobs, and the SSE stream. Forecast
+              buckets will appear here once the forecasting endpoint is implemented.
+            </p>
+          </div>
+        </section>
+
+        <section className="panel overview-span-4 events-panel">
+          <div className="panel-header">
+            <div>
+              <p className="eyebrow">Event stream</p>
+              <h2>Live Event Feed</h2>
+            </div>
+            <LiveStreamPill live={live} />
+          </div>
+          <LiveEventFeed live={live} />
+        </section>
+      </div>
+
+      <footer className="overview-footer">
+        <span>
+          <Icon name="shield" size={14} /> Live mode: REST snapshot from the API, refreshed by SSE
+          with 5-second polling fallback after cursor expiry or repeated stream failure.
+        </span>
+        <span className="mono">
+          {storeId ? `store:${shortId(storeId)}` : "store:all"} · last-event-id:
+          {live.lastEventId ?? "none"}
+        </span>
+      </footer>
+    </div>
   );
 }
 
-interface PlanCardProps {
-  plan: PlanCurrentResponse | undefined;
+interface OverviewKpiSectionProps {
+  kpis: KPIResponse | undefined;
   loading: boolean;
   error: Error | null;
+  availableRiders: number;
+  activeRidersSublabel?: string;
+  freshnessOverride: string | null;
   onRetry: () => void;
-  testId: string;
-  simulatedVersion: number;
 }
 
-function PlanCard({ plan, loading, error, onRetry, testId, simulatedVersion }: PlanCardProps) {
-  const assignmentPreview = plan?.plan?.assignments.slice(0, 4) ?? [];
-  const objective = plan?.plan?.objective;
+function safeNonNegativeCount(value: number | null | undefined): number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
+}
+
+function safeRatePercent(value: number | null | undefined, digits: number): string {
+  return typeof value === "number" && Number.isFinite(value)
+    ? `${(value * 100).toFixed(digits)}%`
+    : "—";
+}
+
+function OverviewKpiSection({
+  kpis,
+  loading,
+  error,
+  availableRiders,
+  activeRidersSublabel = "Available for assignment",
+  freshnessOverride,
+  onRetry,
+}: OverviewKpiSectionProps) {
+  const freshnessStatus =
+    kpis?.freshness_status ?? (loading ? "loading" : "unknown");
+  const showFreshnessOverride =
+    freshnessOverride !== null &&
+    freshnessOverride !== "polling" &&
+    freshnessOverride !== "reconnecting";
+  const lateOrders = safeNonNegativeCount(kpis?.late_orders);
 
   return (
-    <section className="panel plan-card" data-testid={testId}>
-      <div className="panel-header">
+    <section className="kpi-section" aria-label="Key performance indicators">
+      <div className="section-heading">
         <div>
-          <p className="eyebrow">Dispatch state</p>
-          <h2>Current Dispatch Plan</h2>
+          <p className="eyebrow">Rolling 24 hours</p>
+          <h2>Operations pulse</h2>
         </div>
-        {plan?.plan && (
-          <span className="chip mono">
-            v{Math.max(plan.plan.version, simulatedVersion)} · {plan.plan.solver_name.slice(0, 14)}
+        <div className="freshness-row">
+          <span className="muted-copy">KPI freshness</span>
+          <span
+            className={`freshness-pill freshness-pill--${freshnessStatus}`}
+            data-testid="kpi-freshness"
+          >
+            {freshnessStatus}
           </span>
-        )}
+          {showFreshnessOverride && (
+            <span
+              className="freshness-pill freshness-pill--stale"
+              data-testid="live-freshness-override"
+            >
+              stream {freshnessOverride}
+            </span>
+          )}
+        </div>
       </div>
 
-      {error ? (
-        <ErrorState error={error} onRetry={onRetry} retryLabel="Retry" testId={`${testId}-error`} />
-      ) : loading ? (
-        <LoadingSkeleton variant="card" count={2} />
-      ) : plan?.status === "no_plan" || !plan?.plan ? (
-        <EmptyPlanState testId={`${testId}-empty`} />
-      ) : (
-        <div className="plan-card__body">
-          <div className="plan-card__status-row">
-            <PlanStatusBadge
-              status={plan.status}
-              degraded={plan.plan.degraded}
-              degradedReason={plan.plan.degraded_reason}
-            />
-            <span className="muted-copy">
-              Published {formatCairoTime(plan.plan.created_at)} EET
-            </span>
-          </div>
-
-          <dl className="detail-grid">
-            <PlanDetail label="Plan ID" value={plan.plan.id.slice(0, 8)} />
-            <PlanDetail label="Version" value={`v${plan.plan.version}`} />
-            <PlanDetail label="Trigger" value={plan.plan.trigger.replaceAll("_", " ")} />
-            <PlanDetail label="Solver" value={plan.plan.solver_name} />
-            <PlanDetail label="Solve Time" value={`${plan.plan.solver_time_ms} ms`} />
-            <PlanDetail label="Assignments" value={String(plan.plan.assignments.length)} />
-            <PlanDetail label="Unassigned" value={String(plan.plan.unassigned_orders.length)} />
-            <PlanDetail label="Watermark" value={`#${plan.plan.input_event_watermark}`} />
-          </dl>
-
-          {objective && (
-            <div className="objective-block">
-              <h4 className="eyebrow">Objective breakdown</h4>
-              <div className="objective-grid">
-                <ObjectiveDetail label="Lateness" value={formatSeconds(objective.lateness_s)} />
-                <ObjectiveDetail
-                  label="Travel Time"
-                  value={formatSeconds(objective.travel_time_s)}
-                />
-                <ObjectiveDetail
-                  label="Workload Imbalance"
-                  value={formatSeconds(objective.workload_imbalance_s)}
-                />
-                <ObjectiveDetail label="Total Cost" value={String(objective.total_cost)} />
-              </div>
-            </div>
-          )}
-
-          {assignmentPreview.length > 0 && (
-            <div className="assignment-preview">
-              <div className="assignment-preview__head">
-                <span className="eyebrow">Route assignments</span>
-                <a href="/riders" className="text-link">
-                  Riders <Icon name="chevronRight" size={12} />
-                </a>
-              </div>
-              <ul className="route-list">
-                {assignmentPreview.map((assignment) => (
-                  <li key={`${assignment.order_id}-${assignment.rider_id}`} className="route-item">
-                    <span className="route-seq">{assignment.sequence}</span>
-                    <span className="mono">R-{shortId(assignment.rider_id, 3)}</span>
-                    <Icon name="chevronRight" size={12} />
-                    <span className="mono">O-{shortId(assignment.order_id, 3)}</span>
-                    <span className="route-eta">
-                      {formatCairoTime(assignment.planned_delivery_at)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
-      )}
+      <div className="kpi-grid" data-testid="kpi-cards">
+        <KPICard
+          title="Total Orders"
+          value={safeNonNegativeCount(kpis?.total_orders)}
+          sublabel="Orders ingested in window"
+          icon="orders"
+          tone="primary"
+          loading={loading}
+          error={error}
+          onRetry={onRetry}
+          testId="kpi-total-orders"
+        />
+        <KPICard
+          title="Delivered"
+          value={safeNonNegativeCount(kpis?.delivered_orders)}
+          sublabel="Completed deliveries"
+          icon="check"
+          tone="success"
+          loading={loading}
+          error={error}
+          onRetry={onRetry}
+          testId="kpi-delivered"
+        />
+        <KPICard
+          title="Late Orders"
+          value={lateOrders}
+          sublabel="Outside promised window"
+          icon="alert"
+          tone={lateOrders > 0 ? "warning" : "neutral"}
+          loading={loading}
+          error={error}
+          onRetry={onRetry}
+          testId="kpi-late"
+        />
+        <KPICard
+          title="On-Time Rate"
+          value={safeRatePercent(kpis?.on_time_rate, 1)}
+          sublabel="Against promise window"
+          icon="activity"
+          tone="info"
+          loading={loading}
+          error={error}
+          onRetry={onRetry}
+          testId="kpi-on-time"
+        />
+        <KPICard
+          title="Active Riders"
+          value={safeNonNegativeCount(availableRiders)}
+          sublabel={activeRidersSublabel}
+          icon="riders"
+          tone="primary"
+          loading={loading}
+          error={error}
+          onRetry={onRetry}
+          testId="kpi-active-riders"
+        />
+        <KPICard
+          title="Rider Utilization"
+          value={safeRatePercent(kpis?.rider_utilization, 0)}
+          sublabel="Fleet capacity in use"
+          icon="capacity"
+          tone="info"
+          loading={loading}
+          error={error}
+          onRetry={onRetry}
+          testId="kpi-utilization"
+        />
+      </div>
     </section>
   );
 }
 
-function PlanStatusBadge({
-  status,
-  degraded,
-  degradedReason,
+function MapPanelHeader({
+  availableRiders,
+  orderCount,
+  metaChips,
 }: {
-  status: string;
-  degraded: boolean;
-  degradedReason: string | null;
+  availableRiders: number;
+  orderCount: number;
+  metaChips: string[];
 }) {
-  const toneByStatus: Record<string, string> = {
-    succeeded: "success",
-    degraded: "warning",
-    running: "info",
-    queued: "neutral",
-    failed: "danger",
-    no_plan: "neutral",
-  };
-
   return (
-    <div className="badge-row">
-      <span
-        className={`badge badge--${toneByStatus[status] ?? "neutral"}`}
-        data-testid="plan-status-badge"
-      >
-        {status}
+    <div className="panel-header">
+      <div>
+        <p className="eyebrow">Spatial view</p>
+        <h2>Cairo Operations Map</h2>
+        <p className="panel-subtitle">
+          Dark store, live riders, customer orders, and the current planned routes.
+        </p>
+      </div>
+      <div className="map-panel__meta">
+        <span className="chip">
+          <Icon name="riders" size={13} /> {availableRiders} available
+        </span>
+        <span className="chip">
+          <Icon name="orders" size={13} /> {orderCount} orders
+        </span>
+        {metaChips.map((chip) => (
+          <span key={chip} className="chip">
+            {chip}
+          </span>
+        ))}
+        <a href="/orders" className="text-link">
+          Inspect orders <Icon name="chevronRight" size={13} />
+        </a>
+      </div>
+    </div>
+  );
+}
+
+type LiveDisplayState =
+  | "live"
+  | "stale"
+  | "connecting"
+  | "reconnecting"
+  | "polling"
+  | "disconnected";
+
+function liveDisplayState(live: LiveUpdatesController): LiveDisplayState {
+  if (live.connection === "disconnected") return "disconnected";
+  if (live.connection === "reconnecting") return "reconnecting";
+  if (live.connection === "connecting") return "connecting";
+  if (live.connection === "polling") return live.stale ? "disconnected" : "polling";
+  return live.stale ? "stale" : "live";
+}
+
+const LIVE_DISPLAY: Record<
+  LiveDisplayState,
+  { label: string; tone: "success" | "warning" | "danger" | "info" }
+> = {
+  live: { label: "Live", tone: "success" },
+  stale: { label: "Stale data", tone: "warning" },
+  connecting: { label: "Connecting", tone: "info" },
+  reconnecting: { label: "Reconnecting", tone: "warning" },
+  polling: { label: "Polling (5s fallback)", tone: "warning" },
+  disconnected: { label: "Disconnected (stale)", tone: "danger" },
+};
+
+function liveStatusDetail(live: LiveUpdatesController): string {
+  if (live.streamError) return live.streamError;
+  if (live.connection === "polling") {
+    return live.fallbackReason ?? "Stream unavailable; refreshing snapshot every 5 seconds.";
+  }
+  if (live.connection === "live") {
+    return live.lastMessageAt
+      ? `Last stream message ${formatCairoClock(live.lastMessageAt)} Cairo`
+      : "Stream connected";
+  }
+  if (live.connection === "disconnected") {
+    return "Snapshot polling failed; values may be stale.";
+  }
+  if (live.reconnectAttempts > 0) {
+    return `Reconnect attempt ${live.reconnectAttempts}`;
+  }
+  return "Opening /api/v1/stream";
+}
+
+function LiveConnectionBadge({ live }: { live: LiveUpdatesController }) {
+  const displayState = liveDisplayState(live);
+  const display = LIVE_DISPLAY[displayState];
+  return (
+    <div
+      className={`connection-status connection-status--${display.tone}`}
+      data-testid="live-connection-status"
+      data-state={displayState}
+      title={`${display.label}: ${liveStatusDetail(live)}`}
+    >
+      <span className="connection-status__dot" aria-hidden="true" />
+      <span className="connection-status__copy">
+        <span className="connection-status__label">{display.label}</span>
+        <span className="connection-status__detail">{liveStatusDetail(live)}</span>
       </span>
-      {degraded && (
-        <span className="badge badge--warning">Degraded: {degradedReason}</span>
-      )}
     </div>
   );
 }
 
-function PlanDetail({ label, value }: { label: string; value: string }) {
+function LiveStreamPill({ live }: { live: LiveUpdatesController }) {
+  const displayState = liveDisplayState(live);
   return (
-    <div className="detail-item">
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </div>
+    <span
+      className="live-pill"
+      data-testid="live-stream-pill"
+      data-state={displayState}
+    >
+      <span className="live-pill__dot" /> {displayState === "live" ? "live" : displayState}
+    </span>
   );
 }
 
-function ObjectiveDetail({ label, value }: { label: string; value: string }) {
+function LiveStreamPanel({
+  live,
+  onRetry,
+}: {
+  live: LiveUpdatesController;
+  onRetry: () => void;
+}) {
+  const displayState = liveDisplayState(live);
+  const display = LIVE_DISPLAY[displayState];
+
   return (
-    <div className="objective-item">
-      <dt>{label}</dt>
-      <dd>{value}</dd>
+    <section className="panel" data-testid="live-stream-panel">
+      <div className="panel-header">
+        <div>
+          <p className="eyebrow">Stream transport</p>
+          <h2>Live Updates</h2>
+        </div>
+        <span className={`badge badge--${display.tone}`} data-testid="live-panel-state">
+          {display.label}
+        </span>
+      </div>
+      <div className="panel-body replan-panel__body">
+        <dl className="detail-grid">
+          <div className="detail-item">
+            <dt>Last event ID</dt>
+            <dd className="mono">{live.lastEventId ?? "none"}</dd>
+          </div>
+          <div className="detail-item">
+            <dt>Reconnect attempts</dt>
+            <dd>{live.reconnectAttempts}</dd>
+          </div>
+          <div className="detail-item">
+            <dt>Stale</dt>
+            <dd>{live.stale ? "yes" : "no"}</dd>
+          </div>
+          <div className="detail-item">
+            <dt>Last snapshot refresh</dt>
+            <dd>
+              {live.lastSnapshotRefreshAt
+                ? `${formatCairoClock(live.lastSnapshotRefreshAt)} Cairo`
+                : "—"}
+            </dd>
+          </div>
+        </dl>
+
+        {live.fallbackReason && (
+          <p className="muted-copy" data-testid="live-fallback-reason">
+            {live.fallbackReason}
+          </p>
+        )}
+        {live.streamError && (
+          <p className="muted-copy" role="alert" data-testid="live-stream-error">
+            {live.streamError}
+          </p>
+        )}
+
+        <button
+          type="button"
+          className="button button--secondary button--full"
+          onClick={onRetry}
+          data-testid="live-retry-button"
+        >
+          <Icon name="refresh" size={15} /> Retry connection
+        </button>
+        <p className="panel-footnote">
+          <Icon name="shield" size={13} /> Reconnects with Last-Event-ID; cursor expiry reloads
+          snapshots and falls back to 5-second polling.
+        </p>
+      </div>
+    </section>
+  );
+}
+
+function LiveEventFeed({ live }: { live: LiveUpdatesController }) {
+  if (live.events.length === 0) {
+    return (
+      <div className="panel-body" data-testid="live-event-feed">
+        <p className="muted-copy">
+          {live.connection === "live"
+            ? "Connected to the stream; waiting for plan, KPI, order, or rider events."
+            : "No stream events received yet."}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="panel-body" data-testid="live-event-feed">
+      <ul className="event-list">
+        {live.events.map((entry) => (
+          <li key={entry.key} className="event-item" data-testid="live-event">
+            <div className="event-head">
+              <span className="event-type">{entry.eventType}</span>
+              <span className="event-time">
+                {formatCairoClock(entry.occurredAt)} Cairo
+              </span>
+            </div>
+            <div className="event-message">
+              <span className="mono">{entry.eventName}</span>
+              {entry.id ? ` · id ${entry.id}` : ""}
+              {entry.planVersion != null ? ` · plan v${entry.planVersion}` : ""}
+              {entry.jobId ? ` · job ${shortId(entry.jobId)}` : ""}
+            </div>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -570,9 +878,7 @@ function ReplanPanel({
             <p className="muted-copy">
               Expected plan v{activeJob.expected_plan_version ?? "–"} · attempts{" "}
               {activeJob.attempts}
-              {activeJob.result_plan_id
-                ? ` · result ${shortId(activeJob.result_plan_id)}`
-                : ""}
+              {activeJob.result_plan_id ? ` · result ${shortId(activeJob.result_plan_id)}` : ""}
             </p>
           </div>
         ) : (
@@ -611,7 +917,6 @@ function ForecastContent({
   loading: boolean;
   error: Error | null;
   onRetry: () => void;
-  testId: string;
 }) {
   if (error) {
     return (
