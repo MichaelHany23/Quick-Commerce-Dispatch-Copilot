@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Iterator
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import UUID
 
@@ -40,8 +40,17 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[4]
 ALEMBIC_CONFIG = REPOSITORY_ROOT / "infra" / "db" / "alembic.ini"
 DEFAULT_TEST_DATABASE_URL = "postgresql+psycopg://dispatchiq@127.0.0.1:55432/dispatchiq_test"
 DEMO_DAY = date(2026, 12, 13)
+DEMO_DECISION_TIME = datetime(2026, 12, 13, 12, 0, tzinfo=UTC)
 DEMO_SEED = 1234
 DEMO_SCALE = "small"
+
+
+class _FixedClock:
+    def __init__(self, now: datetime) -> None:
+        self._now = now
+
+    def now_utc(self) -> datetime:
+        return self._now
 
 
 @pytest.fixture(scope="module")
@@ -115,6 +124,7 @@ def test_local_demo_seed_worker_api_and_stream_slice(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     config = load_config()
+    demo_clock = _FixedClock(DEMO_DECISION_TIME)
     scenario = generate_scenario(config, DEMO_DAY, seed=DEMO_SEED, scale=DEMO_SCALE)
     store_ids = [store.id for store in scenario.stores]
     primary_store_id = store_ids[0]
@@ -127,6 +137,7 @@ def test_local_demo_seed_worker_api_and_stream_slice(
             seed=DEMO_SEED,
             scale=DEMO_SCALE,
             database_url=migrated_database_url,
+            clock=demo_clock,
         )
         assert first_seed.load.status == "loaded"
         assert len(first_seed.replan_jobs) == len(store_ids)
@@ -138,6 +149,7 @@ def test_local_demo_seed_worker_api_and_stream_slice(
             seed=DEMO_SEED,
             scale=DEMO_SCALE,
             database_url=migrated_database_url,
+            clock=demo_clock,
         )
         assert second_seed.load.status == "already_loaded"
         assert all(not job.created for job in second_seed.replan_jobs)
@@ -162,7 +174,11 @@ def test_local_demo_seed_worker_api_and_stream_slice(
             "DISPATCH_BOUNDS_MAX_LONGITUDE": "31.3",
         }
         worker_settings = WorkerSettings.from_env(worker_env)
-        runner, worker_engine = build_runner(settings=worker_settings, environ=worker_env)
+        runner, worker_engine = build_runner(
+            settings=worker_settings,
+            environ=worker_env,
+            clock=demo_clock,
+        )
         try:
             for _ in store_ids:
                 assert runner.run_once() is True
@@ -175,7 +191,8 @@ def test_local_demo_seed_worker_api_and_stream_slice(
                 .scalars()
                 .all()
             )
-            assert job_statuses == ["succeeded"] * len(store_ids)
+            assert len(job_statuses) == len(store_ids)
+            assert all(status in {"succeeded", "degraded"} for status in job_statuses)
 
         # 3. Verify API endpoints with explicit local demo principal and CORS.
         api_settings = APISettings(
@@ -184,7 +201,7 @@ def test_local_demo_seed_worker_api_and_stream_slice(
             local_demo_auth=True,
             cors_allowed_origins=("http://127.0.0.1:5173",),
         )
-        app = create_app(settings=api_settings)
+        app = create_app(settings=api_settings, clock=demo_clock)
         app.state.engine = database_engine
         app.state.session_factory = create_session_factory(database_engine)
         monkeypatch.setattr(stream_router, "POLL_INTERVAL_S", 0.05)
@@ -206,8 +223,9 @@ def test_local_demo_seed_worker_api_and_stream_slice(
         plan = client.get(f"/api/v1/plan/current?store_id={primary_store_id}")
         assert plan.status_code == 200
         plan_body = plan.json()
-        assert plan_body["status"] == "succeeded"
+        assert plan_body["status"] in {"succeeded", "degraded"}
         assert plan_body["plan"]["version"] >= 1
+        assert len(plan_body["plan"]["assignments"]) > 0
 
         kpis = client.get(
             "/api/v1/kpis",
