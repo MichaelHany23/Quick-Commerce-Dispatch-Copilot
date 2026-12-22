@@ -50,7 +50,7 @@ dispatchiq/
     simulator/
       pyproject.toml
       sim_config.yaml
-      src/dispatchiq_simulator/{__init__,config,generate,events,persist,cli}.py
+      src/dispatchiq_simulator/{__init__,config,generate,events,persist,seed_demo,cli}.py
       tests/unit/{test_config,test_generate,test_events}.py
       tests/integration/test_persist.py
     copilot_gateway/pyproject.toml
@@ -291,6 +291,7 @@ N-HiTS/QLoRA are optional follow-ups. They must not block seasonal-naive/LightGB
 | `.../events.py` | generated entities and simulated timeline | ordered typed event envelopes with stable IDs | event sequence, UTC, idempotency |
 | `.../persist.py` | event batches and persistence port | transactional load result with accepted/rejected counts and reason codes | duplicate replay, partial invalid batch policy |
 | `.../cli.py` | CLI args (`day`, seed, scale, output/load mode) | machine-readable run summary and exit code; no hidden database default | help, validation, deterministic tiny run |
+| `.../seed_demo.py` | CLI args (`day`, seed, scale) + `DATABASE_URL` | idempotently persists one deterministic demo day and enqueues initial `trigger="simulator"` re-plan jobs + `plan.replan_requested` events | idempotent retry, event/job linkage, missing `DATABASE_URL` |
 | `apps/simulator/tests/unit/test_config.py`, `test_generate.py`, `test_events.py`; `tests/integration/test_persist.py` | tiny fixture config | generator/persistence/CLI verification without downloading data | CI never needs network or full Cairo extract |
 
 ### FastAPI application

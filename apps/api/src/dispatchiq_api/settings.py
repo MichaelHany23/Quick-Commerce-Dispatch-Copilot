@@ -1,4 +1,4 @@
-"""Validated API process settings limited to database connectivity during P03."""
+"""Validated API process settings with guarded local demo auth and CORS."""
 
 from __future__ import annotations
 
@@ -6,6 +6,9 @@ import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
+
+_TRUE_VALUES = frozenset({"1", "true", "yes", "on"})
+_FALSE_VALUES = frozenset({"0", "false", "no", "off"})
 
 
 def _database_url(environ: Mapping[str, str]) -> str:
@@ -20,12 +23,36 @@ def _database_url(environ: Mapping[str, str]) -> str:
     return value
 
 
+def _parse_bool(environ: Mapping[str, str], name: str, *, default: bool = False) -> bool:
+    raw = environ.get(name, "").strip().lower()
+    if not raw:
+        return default
+    if raw in _TRUE_VALUES:
+        return True
+    if raw in _FALSE_VALUES:
+        return False
+    raise ValueError(f"{name} must be a boolean value (true/false)")
+
+
+def _parse_cors_origins(environ: Mapping[str, str]) -> tuple[str, ...]:
+    raw = environ.get("CORS_ALLOWED_ORIGINS", "")
+    return tuple(origin for part in raw.split(",") if (origin := part.strip()))
+
+
 @dataclass(frozen=True, repr=False)
 class APISettings:
     """Validated API settings; database credentials are excluded from repr."""
 
     app_env: str
     database_url: str = field(repr=False)
+    local_demo_auth: bool = False
+    cors_allowed_origins: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.app_env not in {"local", "test", "production"}:
+            raise ValueError("APP_ENV must be one of: local, test, production")
+        if self.local_demo_auth and self.app_env != "local":
+            raise ValueError("LOCAL_DEMO_AUTH can only be enabled when APP_ENV=local")
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> APISettings:
@@ -34,7 +61,19 @@ class APISettings:
         app_env = values.get("APP_ENV", "local").strip()
         if app_env not in {"local", "test", "production"}:
             raise ValueError("APP_ENV must be one of: local, test, production")
-        return cls(app_env=app_env, database_url=_database_url(values))
+        local_demo_auth = _parse_bool(values, "LOCAL_DEMO_AUTH", default=False)
+        if local_demo_auth and app_env != "local":
+            raise ValueError("LOCAL_DEMO_AUTH can only be enabled when APP_ENV=local")
+        return cls(
+            app_env=app_env,
+            database_url=_database_url(values),
+            local_demo_auth=local_demo_auth,
+            cors_allowed_origins=_parse_cors_origins(values),
+        )
 
     def __repr__(self) -> str:
-        return f"APISettings(app_env={self.app_env!r}, database_url='[REDACTED]')"
+        return (
+            f"APISettings(app_env={self.app_env!r}, database_url='[REDACTED]', "
+            f"local_demo_auth={self.local_demo_auth!r}, "
+            f"cors_allowed_origins={self.cors_allowed_origins!r})"
+        )

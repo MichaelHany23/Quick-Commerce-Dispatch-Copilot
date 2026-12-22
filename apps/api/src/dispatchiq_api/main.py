@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any
@@ -13,12 +14,14 @@ from dispatchiq_core.ports import Clock
 from dispatchiq_persistence.db import create_database_engine, create_session_factory
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import JSONResponse, Response
 
 from dispatchiq_api.dependencies import ProblemError, get_clock, get_current_principal
 from dispatchiq_api.routers.dispatch import router as dispatch_router
+from dispatchiq_api.routers.health import router as health_router
 from dispatchiq_api.routers.orders import router as orders_router
 from dispatchiq_api.routers.stream import router as stream_router
 from dispatchiq_api.schemas import FieldError, ProblemDetails, build_openapi_spec
@@ -158,6 +161,20 @@ def create_app(
     app.state.clock = clock if clock is not None else SystemClock()
     if settings is not None:
         app.state.settings = settings
+        cors_origins = settings.cors_allowed_origins
+    else:
+        raw_cors = os.environ.get("CORS_ALLOWED_ORIGINS", "")
+        cors_origins = tuple(origin for part in raw_cors.split(",") if (origin := part.strip()))
+
+    if cors_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(cors_origins),
+            allow_credentials=False,
+            allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
+            allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "Last-Event-ID"],
+            expose_headers=["X-Request-ID"],
+        )
 
     @app.middleware("http")
     async def attach_request_id(
@@ -264,6 +281,7 @@ def create_app(
             detail="An unexpected error occurred.",
         )
 
+    app.include_router(health_router)
     app.include_router(orders_router)
     app.include_router(dispatch_router)
     app.include_router(stream_router)

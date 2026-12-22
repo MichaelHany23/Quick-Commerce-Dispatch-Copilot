@@ -167,9 +167,48 @@ Because the runtime is not built yet, implementation follows a strict dependency
 | D01 | SQLAlchemy/GeoAlchemy mappings, Alembic setup, DB/session lifecycle, and guarded PostGIS tests are present. See the [initial migration](./infra/db/migrations/versions/0001_initial_schema.py) and [schema contract](./docs/contracts/schema-and-migrations.md). |
 | D02 | Cairo geography acquisition script, provenance manifest support, and a small synthetic geography fixture are present. |
 | D03 | Shared geo/time validation utilities and focused tests are present in `packages/core`. |
-| D04 | Versioned simulator config, deterministic entity/event generation, schedule inputs, and offline JSON CLI are present. D05 persistence remains pending. |
+| D04 | Versioned simulator config, deterministic entity/event generation, schedule inputs, and offline JSON CLI are present. |
+| D05 | Transactional simulation-run persistence (`0002_simulation_runs.py`), data-quality gate, replay by `run_id`, and `--mode load` CLI are present. |
+| D06 | Geography/configuration contributor guide, license summary, and synthetic-data limitations are present in `data/README.md`. |
+| T01–T05 | Baseline dispatch algorithms, travel-time provider, order ingestion/read API, plan/KPI/async re-plan API & worker, and SSE `/api/v1/stream` are present. |
+| T06–T07 | React/Vite/TypeScript shell, prototype mode, live Overview mode (`?mode=live`), batched canvas map, and SSE client with polling fallback are present. |
+| T08 | Dockerfiles, full local Compose stack (`db`, `migrate`, `seed`, `api`, `worker`, `web`), `/health` & `/ready` probes, guarded `LOCAL_DEMO_AUTH`, deterministic demo seeding, Make targets, and end-to-end slice smoke test are present. |
 
-These are implementation-foundation tasks, not acceptance of G1 or a claim that the product is operational. The migration does not implement application CRUD repositories or API behavior.
+Remaining waves are not yet implemented: `O01+` (OR-Tools VRPTW solver, fallback ladder, rolling horizon, paired benchmarks), `M01+` (forecasting models, MLflow, `/forecast`), `U05` (JWT auth/RBAC), `T10` (riders/scenarios/audit/admin APIs), `U01–U04`/`U06` (full bilingual product UI & Playwright E2E), `C01+` (copilot gateway & evals), and `R01+` (observability, backups, load/chaos, release hardening).
+
+### Local End-to-End Demo (T08)
+
+Start the full local thin-slice stack (PostgreSQL/PostGIS, Alembic migrations, deterministic simulator seed + initial baseline re-plan jobs, FastAPI, worker with in-memory travel times, and Nginx-served web UI):
+
+```bash
+# Clean start (builds images, runs migrate + seed, waits for healthchecks)
+make demo-up
+# equivalent to: docker compose -f infra/docker/compose.yaml up --build --wait
+```
+
+All published ports bind to `127.0.0.1` only (`db`: `55432`, `api`: `8000`, `web`: `5173`). The API runs with `APP_ENV=local` and `LOCAL_DEMO_AUTH=true` (rejected outside `APP_ENV=local` and disabled by default).
+
+Verify readiness and inspect the live thin slice:
+
+- Liveness: `http://127.0.0.1:8000/health` (`{"status":"ok"}`)
+- Readiness: `http://127.0.0.1:8000/ready` (`{"status":"ready","database":"ok","worker_queue":"ok"}`)
+- Current baseline plan: `http://127.0.0.1:8000/api/v1/plan/current`
+- Orders: `http://127.0.0.1:8000/api/v1/orders`
+- KPIs: `http://127.0.0.1:8000/api/v1/kpis?from_utc=2026-12-13T00:00:00Z&to_utc=2026-12-14T00:00:00Z`
+- Dashboard (live mode): `http://127.0.0.1:5173/overview?mode=live`
+
+Re-run the deterministic seed idempotently (no duplicate runs, jobs, plans, or events), stop the stack, or reset all local volumes:
+
+```bash
+# Idempotent re-seed
+make sim-day
+
+# Stop containers (preserves local database volume)
+make demo-down
+
+# Destructive reset (stops containers and deletes postgres_data volume)
+make demo-reset
+```
 
 ### Offline Simulator Sample (D04)
 
