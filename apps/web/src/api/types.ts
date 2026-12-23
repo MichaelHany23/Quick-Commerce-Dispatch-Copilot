@@ -201,8 +201,8 @@ export interface ReplanRequest {
 export interface RiderAvailabilityRequest {
   expected_plan_version: number;
   status: "available" | "unavailable";
-  unavailable_until: string | null;
-  reason: string | null;
+  unavailable_until?: string | null;
+  reason?: string | null;
 }
 
 export interface RiderCapacityPatchRequest {
@@ -241,7 +241,7 @@ export interface ProblemDetails {
   detail: string;
   code: string;
   request_id: UUID;
-  errors: FieldError[];
+  errors?: FieldError[];
 }
 
 export interface FieldError {
@@ -278,24 +278,4 @@ export interface OrderCreateRequest {
   priority?: number;
 }
 
-export interface ReadinessResponse {
-  status: "ready" | "not_ready";
-  database: "ok" | "unavailable";
-  worker_queue: "ok" | "degraded" | "unavailable";
-}
-
-export interface ProblemDetails {
-  type: string;
-  title: string;
-  status: number;
-  detail: string;
-  code: string;
-  request_id: UUID;
-  errors: FieldError[];
-}
-
-export interface FieldError {
-  field: string;
-  message: string;
-  code: string;
-}export type MockScenario = "populated" | "empty" | "error" | "loading" | "no_plan" | "degraded" | "stale";
+export type MockScenario = "populated" | "empty" | "error" | "loading" | "no_plan" | "degraded" | "stale";

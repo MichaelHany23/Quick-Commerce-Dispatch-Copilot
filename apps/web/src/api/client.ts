@@ -73,6 +73,40 @@ function getIdempotencyKey(): string {
   return crypto.randomUUID();
 }
 
+export interface ListOrdersParams {
+  store_id?: UUID;
+  status?: string;
+  cursor?: string;
+  limit?: number;
+}
+
+export interface ListRidersParams {
+  store_id?: UUID;
+  status?: string;
+  cursor?: string;
+  limit?: number;
+}
+
+async function sendRiderAvailability(
+  riderId: UUID,
+  data: RiderAvailabilityRequest,
+  idempotencyKey?: string
+): Promise<RiderResponse> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/v1/riders/${riderId}/availability`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey || getIdempotencyKey(),
+        ...getAuthHeaders(),
+      },
+      body: JSON.stringify(data),
+    }
+  );
+  return handleResponse(response);
+}
+
 export const apiClient = {
   async health(): Promise<HealthResponse> {
     const response = await fetch(`${API_BASE_URL}/health`, {
@@ -98,12 +132,7 @@ export const apiClient = {
     return handleResponse(response);
   },
 
-  async listOrders(params?: {
-    store_id?: UUID;
-    status?: string;
-    cursor?: string;
-    limit?: number;
-  }): Promise<OrderListResponse> {
+  async listOrders(params?: ListOrdersParams): Promise<OrderListResponse> {
     const searchParams = new URLSearchParams();
     if (params?.store_id) searchParams.set("store_id", params.store_id);
     if (params?.status) searchParams.set("status", params.status);
@@ -164,12 +193,7 @@ export const apiClient = {
     return handleResponse(response);
   },
 
-  async listRiders(params?: {
-    store_id?: UUID;
-    status?: string;
-    cursor?: string;
-    limit?: number;
-  }): Promise<RiderListResponse> {
+  async listRiders(params?: ListRidersParams): Promise<RiderListResponse> {
     const searchParams = new URLSearchParams();
     if (params?.store_id) searchParams.set("store_id", params.store_id);
     if (params?.status) searchParams.set("status", params.status);
@@ -186,24 +210,20 @@ export const apiClient = {
     return handleResponse(response);
   },
 
+  async updateRiderAvailability(
+    riderId: UUID,
+    data: RiderAvailabilityRequest,
+    idempotencyKey?: string
+  ): Promise<RiderResponse> {
+    return sendRiderAvailability(riderId, data, idempotencyKey);
+  },
+
   async setRiderAvailability(
     riderId: UUID,
     data: RiderAvailabilityRequest,
     idempotencyKey?: string
   ): Promise<RiderResponse> {
-    const response = await fetch(
-      `${API_BASE_URL}/api/v1/riders/${riderId}/availability`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Idempotency-Key": idempotencyKey || getIdempotencyKey(),
-          ...getAuthHeaders(),
-        },
-        body: JSON.stringify(data),
-      }
-    );
-    return handleResponse(response);
+    return sendRiderAvailability(riderId, data, idempotencyKey);
   },
 
   async updateRiderCapacity(
