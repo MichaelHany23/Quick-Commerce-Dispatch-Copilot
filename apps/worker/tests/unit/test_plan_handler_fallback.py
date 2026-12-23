@@ -266,7 +266,9 @@ def test_plan_handler_publishes_heuristic_fallback_with_degraded_alert_and_event
         primary_solver=failing_primary,
     )
 
-    with caplog.at_level(logging.WARNING):
+    plan_logger = logging.getLogger("dispatchiq_worker.plan_handler")
+    plan_logger.disabled = False
+    with caplog.at_level(logging.WARNING, logger="dispatchiq_worker.plan_handler"):
         outcome = handler.handle(job, worker_id="worker-1")
 
     assert outcome.status is PlanStatus.DEGRADED
@@ -335,7 +337,9 @@ def test_plan_handler_retains_prior_plan_and_surfaces_dropped_order_when_all_sol
         heuristic_solver=broken,
     )
 
-    with caplog.at_level(logging.WARNING):
+    plan_logger = logging.getLogger("dispatchiq_worker.plan_handler")
+    plan_logger.disabled = False
+    with caplog.at_level(logging.WARNING, logger="dispatchiq_worker.plan_handler"):
         outcome = handler.handle(job, worker_id="worker-1")
 
     assert outcome.status is PlanStatus.DEGRADED
