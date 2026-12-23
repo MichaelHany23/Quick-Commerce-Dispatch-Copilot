@@ -26,16 +26,23 @@ from dispatchiq_optimizer.rolling_horizon import (
     compute_plan_diff,
     run_rolling_horizon_cycle,
 )
+from dispatchiq_optimizer.validation import (
+    InvariantViolation,
+    PlanValidationResult,
+    validate_dispatch_plan,
+)
 
 __all__: list[str] = [
     "FallbackBranch",
     "FallbackLadderConfig",
     "FallbackMode",
     "FallbackOutcome",
+    "InvariantViolation",
     "OptimizerSolver",
     "OrToolsSolverOptions",
     "OrToolsVrptwSolver",
     "PlanDiff",
+    "PlanValidationResult",
     "RollingEventBatch",
     "RollingHorizonConfig",
     "RollingHorizonResult",
@@ -48,6 +55,7 @@ __all__: list[str] = [
     "run_rolling_horizon_cycle",
     "solve_vrptw",
     "solve_with_fallback",
+    "validate_dispatch_plan",
     "validate_problem",
     "validate_solver_options",
 ]
