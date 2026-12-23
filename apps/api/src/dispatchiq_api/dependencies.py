@@ -7,6 +7,7 @@ from typing import Annotated, cast
 
 from dispatchiq_core.models import Principal, UserRole
 from dispatchiq_core.ports import Clock
+from dispatchiq_persistence.repositories.forecasts import SqlAlchemyForecastUnitOfWork
 from dispatchiq_persistence.repositories.operations import SqlAlchemyOperationsUnitOfWork
 from dispatchiq_persistence.repositories.orders import SqlAlchemyOrderUnitOfWork
 from dispatchiq_persistence.repositories.plans import SqlAlchemyDispatchUnitOfWork
@@ -22,6 +23,7 @@ from dispatchiq_api.auth import (
     require_roles,
     verify_access_token,
 )
+from dispatchiq_api.services.forecast import ForecastService, ForecastUnitOfWorkFactory
 from dispatchiq_api.services.operations import (
     AdminSettingsService,
     OperationsService,
@@ -214,6 +216,25 @@ def get_admin_settings_service(request: Request) -> AdminSettingsService:
     return cast(AdminSettingsService, service)
 
 
+def get_forecast_unit_of_work_factory(request: Request) -> ForecastUnitOfWorkFactory:
+    """Build a per-transaction forecast unit of work using the app session factory."""
+    session_factory = getattr(request.app.state, "session_factory", None)
+    if session_factory is None:
+        raise RuntimeError("Database session factory is not configured")
+    factory = cast(sessionmaker[Session], session_factory)
+    return lambda: SqlAlchemyForecastUnitOfWork(factory)
+
+
+def get_forecast_service(
+    unit_of_work_factory: Annotated[
+        ForecastUnitOfWorkFactory, Depends(get_forecast_unit_of_work_factory)
+    ],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> ForecastService:
+    """Construct the M05 forecast read service for a request."""
+    return ForecastService(unit_of_work_factory=unit_of_work_factory, clock=clock)
+
+
 __all__ = [
     "ProblemError",
     "get_admin_settings_service",
@@ -221,6 +242,8 @@ __all__ = [
     "get_current_principal",
     "get_dispatch_service",
     "get_dispatch_unit_of_work_factory",
+    "get_forecast_service",
+    "get_forecast_unit_of_work_factory",
     "get_operations_service",
     "get_operations_unit_of_work_factory",
     "get_order_service",

@@ -43,6 +43,13 @@ from dispatchiq_optimizer.rolling_horizon import (
     compute_plan_diff,
     run_rolling_horizon_cycle,
 )
+from dispatchiq_optimizer.signals import (
+    ForecastSignalConfig,
+    SignalABReplayReport,
+    SignalApplicationResult,
+    apply_forecast_signals_to_problem,
+    run_signal_ab_replay,
+)
 from dispatchiq_optimizer.validation import (
     InvariantViolation,
     PlanValidationResult,
@@ -58,6 +65,7 @@ __all__: list[str] = [
     "FallbackLadderConfig",
     "FallbackMode",
     "FallbackOutcome",
+    "ForecastSignalConfig",
     "InvariantViolation",
     "OptimizerSolver",
     "OrToolsSolverOptions",
@@ -70,9 +78,12 @@ __all__: list[str] = [
     "RollingHorizonConfig",
     "RollingHorizonResult",
     "RollingHorizonState",
+    "SignalABReplayReport",
+    "SignalApplicationResult",
     "VARIANT_FIXED_ZONE",
     "VARIANT_GREEDY",
     "VARIANT_ORTOOLS",
+    "apply_forecast_signals_to_problem",
     "bootstrap_paired_ci",
     "build_assignment_explanation",
     "coalesce_and_apply_events",
@@ -84,6 +95,7 @@ __all__: list[str] = [
     "replay_day_for_variant",
     "run_paired_benchmark",
     "run_rolling_horizon_cycle",
+    "run_signal_ab_replay",
     "solve_vrptw",
     "solve_with_fallback",
     "validate_dispatch_plan",

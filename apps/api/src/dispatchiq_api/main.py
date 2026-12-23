@@ -22,6 +22,7 @@ from starlette.responses import JSONResponse, Response
 from dispatchiq_api.dependencies import ProblemError, get_clock, get_current_principal
 from dispatchiq_api.routers.auth import router as auth_router
 from dispatchiq_api.routers.dispatch import router as dispatch_router
+from dispatchiq_api.routers.forecast import router as forecast_router
 from dispatchiq_api.routers.health import router as health_router
 from dispatchiq_api.routers.operations import router as operations_router
 from dispatchiq_api.routers.orders import router as orders_router
@@ -290,6 +291,7 @@ def create_app(
     app.include_router(orders_router)
     app.include_router(operations_router)
     app.include_router(dispatch_router)
+    app.include_router(forecast_router)
     app.include_router(stream_router)
     app.dependency_overrides.clear()
 
