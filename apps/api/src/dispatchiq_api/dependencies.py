@@ -12,6 +12,15 @@ from dispatchiq_persistence.repositories.plans import SqlAlchemyDispatchUnitOfWo
 from fastapi import Depends, Request
 from sqlalchemy.orm import Session, sessionmaker
 
+from dispatchiq_api.auth import (
+    ADMIN_ROLES,
+    DISPATCHER_ROLES,
+    VIEWER_ROLES,
+    AuthenticationError,
+    JWTConfig,
+    require_roles,
+    verify_access_token,
+)
 from dispatchiq_api.services.orders import (
     OrderService,
     OrderUnitOfWorkFactory,
@@ -44,8 +53,43 @@ def local_demo_principal(clock: Clock) -> Principal:
 
 
 def get_current_principal(request: Request) -> Principal:
-    """Deny requests unless LOCAL_DEMO_AUTH is explicitly enabled with APP_ENV=local."""
+    """Authenticate caller via signed HS256 JWT or guarded local-only demo mode."""
     settings = getattr(request.app.state, "settings", None)
+    auth_header = request.headers.get("Authorization")
+    if auth_header is not None:
+        scheme, _, token = auth_header.partition(" ")
+        if scheme.lower() != "bearer" or not token.strip():
+            raise ProblemError(
+                status=401,
+                code="unauthenticated",
+                title="Unauthenticated",
+                detail="Authorization header must use Bearer token format.",
+            )
+        if settings is None or not settings.jwt_secret:
+            raise ProblemError(
+                status=401,
+                code="unauthenticated",
+                title="Unauthenticated",
+                detail="JWT authentication is not configured.",
+            )
+        jwt_config = JWTConfig(
+            secret=settings.jwt_secret,
+            issuer=settings.jwt_issuer,
+            audience=settings.jwt_audience,
+            max_ttl_s=settings.jwt_max_ttl_s,
+        )
+        try:
+            return verify_access_token(
+                token.strip(), config=jwt_config, now=get_clock(request).now_utc()
+            )
+        except AuthenticationError as exc:
+            raise ProblemError(
+                status=401,
+                code="unauthenticated",
+                title="Unauthenticated",
+                detail=exc.detail,
+            ) from exc
+
     if settings is not None and settings.local_demo_auth:
         if settings.app_env != "local":
             raise ValueError("LOCAL_DEMO_AUTH can only be enabled when APP_ENV=local")
@@ -56,6 +100,27 @@ def get_current_principal(request: Request) -> Principal:
         title="Unauthenticated",
         detail="Authentication is required.",
     )
+
+
+def require_viewer_principal(
+    principal: Annotated[Principal, Depends(get_current_principal)],
+) -> Principal:
+    """Require any authenticated workspace role (viewer, dispatcher, or admin)."""
+    return require_roles(principal, VIEWER_ROLES)
+
+
+def require_dispatcher_principal(
+    principal: Annotated[Principal, Depends(get_current_principal)],
+) -> Principal:
+    """Require dispatcher or admin role for operational mutations."""
+    return require_roles(principal, DISPATCHER_ROLES)
+
+
+def require_admin_principal(
+    principal: Annotated[Principal, Depends(get_current_principal)],
+) -> Principal:
+    """Require admin role for privileged administrative operations."""
+    return require_roles(principal, ADMIN_ROLES)
 
 
 def get_clock(request: Request) -> Clock:
@@ -114,4 +179,7 @@ __all__ = [
     "get_order_service",
     "get_order_unit_of_work_factory",
     "local_demo_principal",
+    "require_admin_principal",
+    "require_dispatcher_principal",
+    "require_viewer_principal",
 ]

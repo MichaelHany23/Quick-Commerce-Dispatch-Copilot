@@ -20,6 +20,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import JSONResponse, Response
 
 from dispatchiq_api.dependencies import ProblemError, get_clock, get_current_principal
+from dispatchiq_api.routers.auth import router as auth_router
 from dispatchiq_api.routers.dispatch import router as dispatch_router
 from dispatchiq_api.routers.health import router as health_router
 from dispatchiq_api.routers.orders import router as orders_router
@@ -282,6 +283,7 @@ def create_app(
         )
 
     app.include_router(health_router)
+    app.include_router(auth_router)
     app.include_router(orders_router)
     app.include_router(dispatch_router)
     app.include_router(stream_router)

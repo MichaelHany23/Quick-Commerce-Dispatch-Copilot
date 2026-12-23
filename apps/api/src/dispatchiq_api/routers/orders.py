@@ -8,7 +8,12 @@ from uuid import UUID
 from dispatchiq_core.models import OrderStatus, Principal
 from fastapi import APIRouter, Depends, Header, Query, Response
 
-from dispatchiq_api.dependencies import get_current_principal, get_order_service
+from dispatchiq_api.auth import require_store_access
+from dispatchiq_api.dependencies import (
+    get_order_service,
+    require_dispatcher_principal,
+    require_viewer_principal,
+)
 from dispatchiq_api.schemas import (
     OrderCreateRequest,
     OrderDetailResponse,
@@ -30,10 +35,11 @@ router = APIRouter(tags=["orders"])
 def create_order(
     request: OrderCreateRequest,
     response: Response,
-    principal: Annotated[Principal, Depends(get_current_principal)],
+    principal: Annotated[Principal, Depends(require_dispatcher_principal)],
     service: Annotated[OrderService, Depends(get_order_service)],
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> OrderResponse:
+    require_store_access(principal, request.store_id)
     result = service.ingest_order(
         request=request,
         principal=principal,
@@ -50,14 +56,14 @@ def create_order(
     summary="List orders with cursor pagination",
 )
 def list_orders(
-    principal: Annotated[Principal, Depends(get_current_principal)],
+    principal: Annotated[Principal, Depends(require_viewer_principal)],
     service: Annotated[OrderService, Depends(get_order_service)],
     store_id: Annotated[UUID | None, Query()] = None,
     status: Annotated[OrderStatus | None, Query()] = None,
     cursor: Annotated[str | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> OrderListResponse:
-    del principal
+    require_store_access(principal, store_id)
     return service.list_orders(
         store_id=store_id,
         status=status,
@@ -74,11 +80,12 @@ def list_orders(
 )
 def get_order_detail(
     order_id: UUID,
-    principal: Annotated[Principal, Depends(get_current_principal)],
+    principal: Annotated[Principal, Depends(require_viewer_principal)],
     service: Annotated[OrderService, Depends(get_order_service)],
 ) -> OrderDetailResponse:
-    del principal
-    return service.get_order(order_id)
+    detail = service.get_order(order_id)
+    require_store_access(principal, detail.order.store_id)
+    return detail
 
 
 __all__ = ["router"]

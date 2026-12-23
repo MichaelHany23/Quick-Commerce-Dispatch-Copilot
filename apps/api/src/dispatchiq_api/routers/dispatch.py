@@ -9,7 +9,12 @@ from uuid import UUID
 from dispatchiq_core.models import Principal
 from fastapi import APIRouter, Depends, Header, Query, Response
 
-from dispatchiq_api.dependencies import get_current_principal, get_dispatch_service
+from dispatchiq_api.auth import require_store_access
+from dispatchiq_api.dependencies import (
+    get_dispatch_service,
+    require_dispatcher_principal,
+    require_viewer_principal,
+)
 from dispatchiq_api.schemas import (
     JobStatusResponse,
     KPIResponse,
@@ -29,11 +34,11 @@ router = APIRouter(tags=["dispatch"])
     summary="Get current immutable dispatch plan",
 )
 def get_current_plan(
-    principal: Annotated[Principal, Depends(get_current_principal)],
+    principal: Annotated[Principal, Depends(require_viewer_principal)],
     service: Annotated[DispatchService, Depends(get_dispatch_service)],
     store_id: Annotated[UUID | None, Query()] = None,
 ) -> PlanCurrentResponse:
-    del principal
+    require_store_access(principal, store_id)
     return service.get_current_plan(store_id)
 
 
@@ -47,10 +52,11 @@ def get_current_plan(
 def enqueue_replan(
     request: ReplanRequest,
     response: Response,
-    principal: Annotated[Principal, Depends(get_current_principal)],
+    principal: Annotated[Principal, Depends(require_dispatcher_principal)],
     service: Annotated[DispatchService, Depends(get_dispatch_service)],
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> ReplanAcceptedResponse:
+    require_store_access(principal, request.store_id)
     result = service.enqueue_replan(
         request=request,
         principal=principal,
@@ -68,11 +74,12 @@ def enqueue_replan(
 )
 def get_job_status(
     job_id: UUID,
-    principal: Annotated[Principal, Depends(get_current_principal)],
+    principal: Annotated[Principal, Depends(require_viewer_principal)],
     service: Annotated[DispatchService, Depends(get_dispatch_service)],
 ) -> JobStatusResponse:
-    del principal
-    return service.get_job(job_id)
+    job = service.get_job(job_id)
+    require_store_access(principal, job.store_id)
+    return job
 
 
 @router.get(
@@ -84,12 +91,12 @@ def get_job_status(
 def get_kpis(
     from_utc: Annotated[datetime, Query()],
     to_utc: Annotated[datetime, Query()],
-    principal: Annotated[Principal, Depends(get_current_principal)],
+    principal: Annotated[Principal, Depends(require_viewer_principal)],
     service: Annotated[DispatchService, Depends(get_dispatch_service)],
     store_id: Annotated[UUID | None, Query()] = None,
     plan_version: Annotated[int | None, Query(ge=1)] = None,
 ) -> KPIResponse:
-    del principal
+    require_store_access(principal, store_id)
     return service.get_kpis(
         from_utc=from_utc,
         to_utc=to_utc,
