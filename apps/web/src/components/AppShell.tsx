@@ -1,50 +1,65 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { usePrototype } from "../app/PrototypeProvider";
 import { CopilotDrawer } from "../features/copilot/CopilotDrawer";
+import {
+  I18nProvider,
+  useI18n,
+  useOptionalI18n,
+  type TranslationKey,
+} from "../i18n";
 import { formatCairoClock } from "../lib/format";
 import type { UUID } from "../api/types";
 import { ConnectionStatus } from "./ConnectionStatus";
 import { Icon, type IconName } from "./Icon";
+import "./AppShell.css";
 
 interface NavItem {
-  label: string;
+  labelKey: TranslationKey;
   to: string;
   icon: IconName;
-  badge?: string;
+  badgeKey?: TranslationKey;
 }
 
-const NAV_GROUPS: { heading: string; items: NavItem[] }[] = [
+const NAV_GROUPS: { headingKey: TranslationKey; items: NavItem[] }[] = [
   {
-    heading: "Operations",
+    headingKey: "shell.nav.operations",
     items: [
-      { label: "Overview", to: "/overview", icon: "overview" },
-      { label: "Orders", to: "/orders", icon: "orders" },
-      { label: "Riders", to: "/riders", icon: "riders" },
-      { label: "Forecast", to: "/forecast", icon: "forecast" },
+      { labelKey: "nav.overview", to: "/overview", icon: "overview" },
+      { labelKey: "nav.orders", to: "/orders", icon: "orders" },
+      { labelKey: "nav.riders", to: "/riders", icon: "riders" },
+      { labelKey: "nav.forecast", to: "/forecast", icon: "forecast" },
     ],
   },
   {
-    heading: "Intelligence",
-    items: [{ label: "Copilot", to: "/copilot", icon: "copilot", badge: "AI" }],
+    headingKey: "shell.nav.intelligence",
+    items: [
+      {
+        labelKey: "nav.copilot",
+        to: "/copilot",
+        icon: "copilot",
+        badgeKey: "nav.copilot.badge",
+      },
+    ],
   },
   {
-    heading: "System",
-    items: [{ label: "Settings", to: "/settings", icon: "settings" }],
+    headingKey: "shell.nav.system",
+    items: [{ labelKey: "nav.settings", to: "/settings", icon: "settings" }],
   },
 ];
 
-const PAGE_TITLES: Record<string, string> = {
-  "/": "Overview",
-  "/overview": "Overview",
-  "/orders": "Orders",
-  "/riders": "Riders",
-  "/forecast": "Forecast",
-  "/copilot": "Copilot",
-  "/settings": "Settings",
+const PAGE_TITLE_KEYS: Record<string, TranslationKey> = {
+  "/": "nav.overview",
+  "/overview": "nav.overview",
+  "/orders": "nav.orders",
+  "/riders": "nav.riders",
+  "/forecast": "nav.forecast",
+  "/copilot": "nav.copilot",
+  "/settings": "nav.settings",
 };
 
 function DemoClock() {
+  const { t } = useI18n();
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -53,17 +68,34 @@ function DemoClock() {
   }, []);
 
   return (
-    <div className="demo-clock" title="Simulated operations clock (Africa/Cairo)" data-testid="demo-clock">
+    <div
+      className="demo-clock"
+      title={t("shell.clock.title")}
+      data-testid="demo-clock"
+    >
       <Icon name="clock" size={15} />
       <span className="demo-clock__copy">
         <span className="demo-clock__time">{formatCairoClock(now)}</span>
-        <span className="demo-clock__label">Demo clock · EET</span>
+        <span className="demo-clock__label">{t("shell.clock.label")}</span>
       </span>
     </div>
   );
 }
 
 export function AppShell() {
+  const i18n = useOptionalI18n();
+  if (!i18n) {
+    return (
+      <I18nProvider>
+        <AppShellContent />
+      </I18nProvider>
+    );
+  }
+  return <AppShellContent />;
+}
+
+function AppShellContent() {
+  const { t, toggleLocale } = useI18n();
   const {
     theme,
     toggleTheme,
@@ -74,10 +106,11 @@ export function AppShell() {
     activeJob,
   } = usePrototype();
   const location = useLocation();
+  const mainRef = useRef<HTMLElement | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [copilotOpen, setCopilotOpen] = useState(false);
   const pathname = location.pathname || "/";
-  const pageTitle = PAGE_TITLES[pathname] ?? "Control room";
+  const pageTitleKey = PAGE_TITLE_KEYS[pathname] ?? "shell.page.fallback";
   const selectedStore = stores.find((store) => store.id === selectedStoreId) ?? stores[0];
   const hasPendingProposal = copilotProposal?.status === "pending";
   const jobInFlight = activeJob?.status === "queued" || activeJob?.status === "running";
@@ -86,36 +119,67 @@ export function AppShell() {
     setMobileOpen(false);
   }, [pathname]);
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMobileOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [mobileOpen]);
+
+  const themeLabel =
+    theme === "dark" ? t("shell.theme.switchToLight") : t("shell.theme.switchToDark");
+  const localeLabel = t("shell.locale.toggle");
+
   return (
     <div className="app-shell" data-testid="app-shell">
+      <a
+        className="skip-link"
+        href="#main-content"
+        onClick={(event) => {
+          event.preventDefault();
+          mainRef.current?.focus();
+        }}
+      >
+        {t("shell.skipToContent")}
+      </a>
+
       {mobileOpen && (
         <button
           type="button"
           className="sidebar-scrim"
-          aria-label="Close navigation"
+          aria-label={t("shell.menu.close")}
           onClick={() => setMobileOpen(false)}
         />
       )}
 
-      <aside className={`sidebar ${mobileOpen ? "sidebar--open" : ""}`} data-testid="sidebar">
+      <aside
+        id="primary-sidebar"
+        className={`sidebar ${mobileOpen ? "sidebar--open" : ""}`}
+        aria-label={t("shell.sidebar.label")}
+        data-testid="sidebar"
+      >
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">
             <Icon name="route" size={20} />
           </span>
           <div className="brand-copy">
-            <span className="brand-name">DispatchIQ</span>
-            <span className="brand-tagline">Operations control room</span>
+            <span className="brand-name">{t("app.name")}</span>
+            <span className="brand-tagline">{t("app.tagline")}</span>
           </div>
         </div>
 
         <div className="sidebar-store">
-          <p className="eyebrow">Active store</p>
+          <p className="eyebrow">{t("shell.store.active")}</p>
           <div className="sidebar-store__card">
             <span className="avatar avatar--store" aria-hidden="true">
               <Icon name="store" size={16} />
             </span>
             <div>
-              <strong>{selectedStore?.name ?? "Dark store"}</strong>
+              <strong>{selectedStore?.name ?? t("shell.store.fallback")}</strong>
               <span>
                 {selectedStore?.code} · {selectedStore?.area}
               </span>
@@ -123,10 +187,10 @@ export function AppShell() {
           </div>
         </div>
 
-        <nav className="sidebar-nav" aria-label="Primary navigation">
+        <nav className="sidebar-nav" aria-label={t("shell.nav.primary")}>
           {NAV_GROUPS.map((group) => (
-            <div key={group.heading} className="nav-group">
-              <p className="nav-group__heading">{group.heading}</p>
+            <div key={group.headingKey} className="nav-group">
+              <p className="nav-group__heading">{t(group.headingKey)}</p>
               <ul className="nav-list">
                 {group.items.map((item) => {
                   const active =
@@ -142,8 +206,10 @@ export function AppShell() {
                         onClick={() => setMobileOpen(false)}
                       >
                         <Icon name={item.icon} size={18} />
-                        <span>{item.label}</span>
-                        {item.badge && <span className="nav-badge">{item.badge}</span>}
+                        <span>{t(item.labelKey)}</span>
+                        {item.badgeKey && (
+                          <span className="nav-badge">{t(item.badgeKey)}</span>
+                        )}
                       </Link>
                     </li>
                   );
@@ -159,8 +225,8 @@ export function AppShell() {
               <Icon name="sparkles" size={15} />
             </span>
             <div>
-              <strong>Prototype mode</strong>
-              <p>All data, jobs, and Copilot responses are simulated in the browser.</p>
+              <strong>{t("shell.prototypeMode.title")}</strong>
+              <p>{t("shell.prototypeMode.description")}</p>
             </div>
           </div>
           <div className="operator-card">
@@ -168,10 +234,13 @@ export function AppShell() {
               DA
             </span>
             <div className="operator-card__copy">
-              <strong>Demo Dispatcher</strong>
-              <span>Dispatcher · Cairo workspace</span>
+              <strong>{t("shell.operator.name")}</strong>
+              <span>{t("shell.operator.role")}</span>
             </div>
-            <span className="status-dot status-dot--success" title="Signed in (demo)" />
+            <span
+              className="status-dot status-dot--success"
+              title={t("shell.operator.signedIn")}
+            />
           </div>
         </div>
       </aside>
@@ -183,17 +252,19 @@ export function AppShell() {
               type="button"
               className="icon-button icon-button--mobile"
               onClick={() => setMobileOpen((open) => !open)}
-              aria-label="Toggle navigation"
+              aria-label={t("shell.menu.toggle")}
+              aria-expanded={mobileOpen}
+              aria-controls="primary-sidebar"
               data-testid="mobile-menu-button"
             >
               <Icon name="menu" size={20} />
             </button>
             <div className="topbar__title">
-              <span className="topbar__eyebrow">Workspace</span>
-              <strong>{pageTitle}</strong>
+              <span className="topbar__eyebrow">{t("shell.workspace.eyebrow")}</span>
+              <strong>{t(pageTitleKey)}</strong>
             </div>
             <label className="store-select">
-              <span className="sr-only">Active store</span>
+              <span className="sr-only">{t("shell.store.active")}</span>
               <Icon name="store" size={15} />
               <select
                 value={selectedStoreId}
@@ -210,9 +281,19 @@ export function AppShell() {
           </div>
 
           <div className="topbar__right">
-            <span className="prototype-pill">Prototype · simulated data</span>
+            <span className="prototype-pill">{t("shell.prototypePill")}</span>
             <ConnectionStatus />
             <DemoClock />
+            <button
+              type="button"
+              className="button button--secondary button--sm locale-toggle"
+              onClick={toggleLocale}
+              aria-label={localeLabel}
+              title={localeLabel}
+              data-testid="locale-toggle"
+            >
+              {t("shell.locale.buttonLabel")}
+            </button>
             <button
               type="button"
               className={`button button--copilot ${hasPendingProposal ? "button--attention" : ""}`}
@@ -220,16 +301,26 @@ export function AppShell() {
               data-testid="copilot-open-button"
             >
               <Icon name="sparkles" size={16} />
-              <span>Copilot</span>
-              {hasPendingProposal && <span className="button-dot" aria-label="Proposal pending" />}
-              {jobInFlight && <span className="button-live" aria-label="Re-plan in progress" />}
+              <span>{t("shell.copilot.open")}</span>
+              {hasPendingProposal && (
+                <span
+                  className="button-dot"
+                  aria-label={t("shell.copilot.pendingProposal")}
+                />
+              )}
+              {jobInFlight && (
+                <span
+                  className="button-live"
+                  aria-label={t("shell.copilot.replanInProgress")}
+                />
+              )}
             </button>
             <button
               type="button"
               className="icon-button"
               onClick={toggleTheme}
-              aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-              title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+              aria-label={themeLabel}
+              title={themeLabel}
               data-testid="theme-toggle"
             >
               <Icon name={theme === "dark" ? "sun" : "moon"} size={18} />
@@ -237,7 +328,13 @@ export function AppShell() {
           </div>
         </header>
 
-        <main className="shell-content">
+        <main
+          ref={mainRef}
+          id="main-content"
+          className="shell-content"
+          tabIndex={-1}
+          aria-label={t("shell.main.label")}
+        >
           <Outlet />
         </main>
       </div>

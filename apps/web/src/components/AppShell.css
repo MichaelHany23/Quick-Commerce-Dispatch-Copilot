@@ -1,0 +1,73 @@
+/* Accessible shell patterns and RTL-safe overrides layered on styles.css */
+
+.skip-link {
+  position: fixed;
+  top: 0.75rem;
+  inset-inline-start: 0.75rem;
+  z-index: 100;
+  padding: 0.65rem 0.9rem;
+  border-radius: 0.65rem;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: none;
+  box-shadow: var(--shadow-lg);
+  transform: translateY(-160%);
+  transition: transform 0.15s ease;
+}
+
+.skip-link:focus,
+.skip-link:focus-visible {
+  transform: translateY(0);
+  outline: 2px solid var(--accent-contrast);
+  outline-offset: 2px;
+}
+
+.locale-toggle {
+  min-width: 5.75rem;
+  padding-inline: 0.65rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-shell .sidebar {
+  border-right: 0;
+  border-inline-end: 1px solid var(--border);
+}
+
+.app-shell .nav-badge {
+  margin-left: 0;
+  margin-inline-start: auto;
+}
+
+.app-shell .nav-link {
+  text-align: start;
+}
+
+[dir="rtl"] .app-shell .nav-link--active {
+  box-shadow: inset -2px 0 0 var(--accent);
+}
+
+@media (max-width: 960px) {
+  .app-shell .sidebar {
+    inset: 0 auto 0 0;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inset-inline-end: auto;
+    transform: translateX(-102%);
+  }
+
+  .app-shell .sidebar--open {
+    transform: translateX(0);
+  }
+
+  [dir="rtl"] .app-shell .sidebar {
+    inset: 0 0 0 auto;
+    transform: translateX(102%);
+  }
+
+  [dir="rtl"] .app-shell .sidebar--open {
+    transform: translateX(0);
+  }
+}

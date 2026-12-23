@@ -5,4 +5,5 @@ export * from "./ErrorBoundary";
 export * from "./Icon";
 export * from "./EventFeed";
 export * from "./ConnectionStatus";
+export * from "./RouteGuard";
 export * from "./AppShell";

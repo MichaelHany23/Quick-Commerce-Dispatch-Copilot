@@ -1,33 +1,70 @@
 import { usePrototype } from "../app/PrototypeProvider";
 import type { MockScenario } from "../api/mock-adapter";
+import { useOptionalI18n, type TranslationKey } from "../i18n";
+import { en } from "../i18n/en";
 
 const STATUS_BY_SCENARIO: Record<
   MockScenario,
-  { label: string; detail: string; tone: "success" | "warning" | "danger" | "info" }
+  {
+    labelKey: TranslationKey;
+    detailKey: TranslationKey;
+    tone: "success" | "warning" | "danger" | "info";
+  }
 > = {
-  populated: { label: "Simulated live", detail: "stream + 5s fallback", tone: "success" },
-  empty: { label: "Connected", detail: "no active records", tone: "info" },
-  loading: { label: "Syncing", detail: "2000 ms mock delay", tone: "info" },
-  no_plan: { label: "Connected", detail: "no published plan", tone: "info" },
-  degraded: { label: "Degraded solver", detail: "timeout incumbent", tone: "warning" },
-  stale: { label: "Stale data", detail: "polling fallback", tone: "warning" },
-  error: { label: "Disconnected", detail: "mock API unavailable", tone: "danger" },
+  populated: {
+    labelKey: "connection.populated.label",
+    detailKey: "connection.populated.detail",
+    tone: "success",
+  },
+  empty: {
+    labelKey: "connection.empty.label",
+    detailKey: "connection.empty.detail",
+    tone: "info",
+  },
+  loading: {
+    labelKey: "connection.loading.label",
+    detailKey: "connection.loading.detail",
+    tone: "info",
+  },
+  no_plan: {
+    labelKey: "connection.noPlan.label",
+    detailKey: "connection.noPlan.detail",
+    tone: "info",
+  },
+  degraded: {
+    labelKey: "connection.degraded.label",
+    detailKey: "connection.degraded.detail",
+    tone: "warning",
+  },
+  stale: {
+    labelKey: "connection.stale.label",
+    detailKey: "connection.stale.detail",
+    tone: "warning",
+  },
+  error: {
+    labelKey: "connection.error.label",
+    detailKey: "connection.error.detail",
+    tone: "danger",
+  },
 };
 
 export function ConnectionStatus() {
   const { scenario } = usePrototype();
+  const i18n = useOptionalI18n();
   const status = STATUS_BY_SCENARIO[scenario];
+  const label = i18n ? i18n.t(status.labelKey) : en[status.labelKey];
+  const detail = i18n ? i18n.t(status.detailKey) : en[status.detailKey];
 
   return (
     <div
       className={`connection-status connection-status--${status.tone}`}
       data-testid="connection-status"
-      title={`${status.label}: ${status.detail}`}
+      title={`${label}: ${detail}`}
     >
       <span className="connection-status__dot" aria-hidden="true" />
       <span className="connection-status__copy">
-        <span className="connection-status__label">{status.label}</span>
-        <span className="connection-status__detail">{status.detail}</span>
+        <span className="connection-status__label">{label}</span>
+        <span className="connection-status__detail">{detail}</span>
       </span>
     </div>
   );
