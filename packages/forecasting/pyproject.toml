@@ -9,6 +9,8 @@ description = "Leakage-safe demand, travel-time, and late-risk forecasting pipel
 requires-python = ">=3.12,<3.14"
 dependencies = [
   "dispatchiq-core",
+  "lightgbm>=4.5,<5",
+  "numpy>=2.0,<3",
 ]
 
 [tool.hatch.build.targets.wheel]

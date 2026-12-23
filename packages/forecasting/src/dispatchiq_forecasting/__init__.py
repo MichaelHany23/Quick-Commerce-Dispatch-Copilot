@@ -1,5 +1,11 @@
 """DispatchIQ demand, travel-time, and late-risk forecasting package."""
 
+from dispatchiq_forecasting.baselines import (
+    DemandForecast,
+    SeasonalNaiveForecaster,
+    compute_seasonal_scale,
+    seasonal_naive_point_forecast,
+)
 from dispatchiq_forecasting.dataset import (
     DEFAULT_HORIZONS_MINUTES,
     MIN_ROLLING_FOLDS,
@@ -23,6 +29,25 @@ from dispatchiq_forecasting.features import (
     require_aligned_bucket_utc,
     validate_horizon_minutes,
 )
+from dispatchiq_forecasting.lgbm import (
+    FEATURE_NAMES,
+    LightGBMConfig,
+    LightGBMDemandForecaster,
+    collect_pre_golden_rows,
+    encode_feature_matrix,
+    evaluate_demand_models,
+)
+from dispatchiq_forecasting.metrics import (
+    FoldModelMetrics,
+    ForecastMetrics,
+    ModelComparisonReport,
+    compute_forecast_metrics,
+    interval_coverage,
+    mae,
+    mase,
+    pinball_loss,
+    wape,
+)
 
 __all__ = [
     "BUCKET_DELTA",
@@ -32,9 +57,17 @@ __all__ = [
     "DEFAULT_HORIZONS_MINUTES",
     "DatasetRow",
     "DemandFeatureRow",
+    "DemandForecast",
+    "FEATURE_NAMES",
     "FEATURE_SCHEMA_VERSION",
+    "FoldModelMetrics",
     "ForecastDatasetBundle",
+    "ForecastMetrics",
+    "LightGBMConfig",
+    "LightGBMDemandForecaster",
     "MIN_ROLLING_FOLDS",
+    "ModelComparisonReport",
+    "SeasonalNaiveForecaster",
     "SplitConfig",
     "SplitFold",
     "ZoneBucketObservation",
@@ -42,6 +75,17 @@ __all__ = [
     "align_bucket_start_utc",
     "build_feature_row",
     "build_rolling_origin_dataset",
+    "collect_pre_golden_rows",
+    "compute_forecast_metrics",
+    "compute_seasonal_scale",
+    "encode_feature_matrix",
+    "evaluate_demand_models",
+    "interval_coverage",
+    "mae",
+    "mase",
+    "pinball_loss",
     "require_aligned_bucket_utc",
+    "seasonal_naive_point_forecast",
     "validate_horizon_minutes",
+    "wape",
 ]
