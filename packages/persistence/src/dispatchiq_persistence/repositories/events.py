@@ -147,6 +147,13 @@ class SqlAlchemyEventRepository:
         value = self._session.execute(statement).scalar_one()
         return int(value)
 
+    def get_by_idempotency_key(self, idempotency_key: str) -> EventEnvelope | None:
+        """Fetch an appended event by its unique idempotency key, if present."""
+        row = self._session.scalar(
+            select(EventRow).where(EventRow.idempotency_key == idempotency_key)
+        )
+        return _envelope_from_row(row) if row is not None else None
+
     def _matches(self, row: EventRow, event: EventEnvelope) -> bool:
         return (
             row.event_id == event.event_id

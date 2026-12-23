@@ -7,6 +7,7 @@ from typing import Annotated, cast
 
 from dispatchiq_core.models import Principal, UserRole
 from dispatchiq_core.ports import Clock
+from dispatchiq_persistence.repositories.operations import SqlAlchemyOperationsUnitOfWork
 from dispatchiq_persistence.repositories.orders import SqlAlchemyOrderUnitOfWork
 from dispatchiq_persistence.repositories.plans import SqlAlchemyDispatchUnitOfWork
 from fastapi import Depends, Request
@@ -20,6 +21,12 @@ from dispatchiq_api.auth import (
     JWTConfig,
     require_roles,
     verify_access_token,
+)
+from dispatchiq_api.services.operations import (
+    AdminSettingsService,
+    OperationsService,
+    OperationsUnitOfWorkFactory,
+    ScenarioService,
 )
 from dispatchiq_api.services.orders import (
     OrderService,
@@ -170,14 +177,55 @@ def get_dispatch_service(
     return DispatchService(unit_of_work_factory=unit_of_work_factory, clock=clock)
 
 
+def get_operations_unit_of_work_factory(request: Request) -> OperationsUnitOfWorkFactory:
+    """Build a per-transaction operations unit of work using the app session factory."""
+    session_factory = getattr(request.app.state, "session_factory", None)
+    if session_factory is None:
+        raise RuntimeError("Database session factory is not configured")
+    factory = cast(sessionmaker[Session], session_factory)
+    return lambda: SqlAlchemyOperationsUnitOfWork(factory)
+
+
+def get_operations_service(
+    unit_of_work_factory: Annotated[
+        OperationsUnitOfWorkFactory, Depends(get_operations_unit_of_work_factory)
+    ],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> OperationsService:
+    """Construct the T10 operational service for a request."""
+    return OperationsService(unit_of_work_factory=unit_of_work_factory, clock=clock)
+
+
+def get_scenario_service(request: Request) -> ScenarioService:
+    """Return the app-scoped isolated what-if scenario service."""
+    service = getattr(request.app.state, "scenario_service", None)
+    if service is None:
+        service = ScenarioService(clock=get_clock(request))
+        request.app.state.scenario_service = service
+    return cast(ScenarioService, service)
+
+
+def get_admin_settings_service(request: Request) -> AdminSettingsService:
+    """Return the app-scoped admin settings service."""
+    service = getattr(request.app.state, "admin_settings_service", None)
+    if service is None:
+        service = AdminSettingsService(clock=get_clock(request))
+        request.app.state.admin_settings_service = service
+    return cast(AdminSettingsService, service)
+
+
 __all__ = [
     "ProblemError",
+    "get_admin_settings_service",
     "get_clock",
     "get_current_principal",
     "get_dispatch_service",
     "get_dispatch_unit_of_work_factory",
+    "get_operations_service",
+    "get_operations_unit_of_work_factory",
     "get_order_service",
     "get_order_unit_of_work_factory",
+    "get_scenario_service",
     "local_demo_principal",
     "require_admin_principal",
     "require_dispatcher_principal",

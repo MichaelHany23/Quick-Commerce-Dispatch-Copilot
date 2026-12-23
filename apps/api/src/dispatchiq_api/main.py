@@ -23,6 +23,7 @@ from dispatchiq_api.dependencies import ProblemError, get_clock, get_current_pri
 from dispatchiq_api.routers.auth import router as auth_router
 from dispatchiq_api.routers.dispatch import router as dispatch_router
 from dispatchiq_api.routers.health import router as health_router
+from dispatchiq_api.routers.operations import router as operations_router
 from dispatchiq_api.routers.orders import router as orders_router
 from dispatchiq_api.routers.stream import router as stream_router
 from dispatchiq_api.schemas import FieldError, ProblemDetails, build_openapi_spec
@@ -38,6 +39,8 @@ _STATUS_BY_ERROR_CODE: dict[str, int] = {
     "out_of_bounds_location": 422,
     "unknown_entity": 404,
     "order_not_found": 404,
+    "rider_not_found": 404,
+    "scenario_not_found": 404,
     "job_not_found": 404,
     "forbidden": 403,
     "unauthenticated": 401,
@@ -285,6 +288,7 @@ def create_app(
     app.include_router(health_router)
     app.include_router(auth_router)
     app.include_router(orders_router)
+    app.include_router(operations_router)
     app.include_router(dispatch_router)
     app.include_router(stream_router)
     app.dependency_overrides.clear()

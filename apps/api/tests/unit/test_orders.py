@@ -722,6 +722,7 @@ def test_router_post_list_detail_and_openapi_contract() -> None:
         ("/api/v1/orders", "POST"),
         ("/api/v1/orders", "GET"),
         ("/api/v1/orders/{order_id}", "GET"),
+        ("/api/v1/orders/{order_id}/priority", "PATCH"),
     }
     spec = build_openapi_spec()
     for route in api_routes:
