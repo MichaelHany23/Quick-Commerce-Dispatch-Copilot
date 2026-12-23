@@ -1,6 +1,23 @@
 """DispatchIQ dispatch optimization package."""
 
 from dispatchiq_optimizer.baseline import fixed_zone_fcfs, nearest_available_rider
+from dispatchiq_optimizer.benchmark import (
+    BENCHMARK_VARIANTS,
+    VARIANT_FIXED_ZONE,
+    VARIANT_GREEDY,
+    VARIANT_ORTOOLS,
+    BenchmarkConfig,
+    BenchmarkDayInput,
+    DayVariantMetrics,
+    PairedBenchmarkReport,
+    PairedMetricComparison,
+    bootstrap_paired_ci,
+    compare_paired_metrics,
+    render_markdown_report,
+    replay_day_for_variant,
+    run_paired_benchmark,
+    wilcoxon_signed_rank,
+)
 from dispatchiq_optimizer.contracts import (
     OptimizerSolver,
     OrToolsSolverOptions,
@@ -33,6 +50,10 @@ from dispatchiq_optimizer.validation import (
 )
 
 __all__: list[str] = [
+    "BENCHMARK_VARIANTS",
+    "BenchmarkConfig",
+    "BenchmarkDayInput",
+    "DayVariantMetrics",
     "FallbackBranch",
     "FallbackLadderConfig",
     "FallbackMode",
@@ -41,21 +62,32 @@ __all__: list[str] = [
     "OptimizerSolver",
     "OrToolsSolverOptions",
     "OrToolsVrptwSolver",
+    "PairedBenchmarkReport",
+    "PairedMetricComparison",
     "PlanDiff",
     "PlanValidationResult",
     "RollingEventBatch",
     "RollingHorizonConfig",
     "RollingHorizonResult",
     "RollingHorizonState",
+    "VARIANT_FIXED_ZONE",
+    "VARIANT_GREEDY",
+    "VARIANT_ORTOOLS",
+    "bootstrap_paired_ci",
     "build_assignment_explanation",
     "coalesce_and_apply_events",
+    "compare_paired_metrics",
     "compute_plan_diff",
     "fixed_zone_fcfs",
     "nearest_available_rider",
+    "render_markdown_report",
+    "replay_day_for_variant",
+    "run_paired_benchmark",
     "run_rolling_horizon_cycle",
     "solve_vrptw",
     "solve_with_fallback",
     "validate_dispatch_plan",
     "validate_problem",
     "validate_solver_options",
+    "wilcoxon_signed_rank",
 ]
