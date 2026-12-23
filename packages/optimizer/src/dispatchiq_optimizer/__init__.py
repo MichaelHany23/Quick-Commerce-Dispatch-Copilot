@@ -16,6 +16,16 @@ from dispatchiq_optimizer.fallback import (
     solve_with_fallback,
 )
 from dispatchiq_optimizer.ortools_solver import OrToolsVrptwSolver, solve_vrptw
+from dispatchiq_optimizer.rolling_horizon import (
+    PlanDiff,
+    RollingEventBatch,
+    RollingHorizonConfig,
+    RollingHorizonResult,
+    RollingHorizonState,
+    coalesce_and_apply_events,
+    compute_plan_diff,
+    run_rolling_horizon_cycle,
+)
 
 __all__: list[str] = [
     "FallbackBranch",
@@ -25,9 +35,17 @@ __all__: list[str] = [
     "OptimizerSolver",
     "OrToolsSolverOptions",
     "OrToolsVrptwSolver",
+    "PlanDiff",
+    "RollingEventBatch",
+    "RollingHorizonConfig",
+    "RollingHorizonResult",
+    "RollingHorizonState",
     "build_assignment_explanation",
+    "coalesce_and_apply_events",
+    "compute_plan_diff",
     "fixed_zone_fcfs",
     "nearest_available_rider",
+    "run_rolling_horizon_cycle",
     "solve_vrptw",
     "solve_with_fallback",
     "validate_problem",
