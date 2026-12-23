@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -10,6 +11,7 @@ from typing import Protocol
 from uuid import UUID, uuid4
 
 from dispatchiq_core.errors import (
+    DispatchIQError,
     DomainValidationError,
     InvalidTransition,
     StaleVersion,
@@ -46,9 +48,17 @@ from dispatchiq_core.ports import (
     RiderRepository,
     TravelTimeProvider,
 )
-from dispatchiq_optimizer.baseline import nearest_available_rider
+from dispatchiq_optimizer.fallback import (
+    FallbackBranch,
+    FallbackLadderConfig,
+    FallbackMode,
+    SolverCallable,
+    solve_with_fallback,
+)
 
 from dispatchiq_worker.handlers import JobOutcome
+
+logger = logging.getLogger(__name__)
 
 _PAGE_LIMIT = 200
 _ELIGIBLE_ORDER_STATUSES = (OrderStatus.CREATED, OrderStatus.ACCEPTED)
@@ -144,6 +154,9 @@ class PlanHandler:
         clock: Clock,
         travel_time_provider: TravelTimeProvider,
         solver_timeout_ms: int = 6000,
+        fallback_config: FallbackLadderConfig | None = None,
+        primary_solver: SolverCallable | None = None,
+        heuristic_solver: SolverCallable | None = None,
     ) -> None:
         if isinstance(solver_timeout_ms, bool) or solver_timeout_ms <= 0:
             raise DomainValidationError("solver_timeout_ms must be a positive integer")
@@ -151,6 +164,13 @@ class PlanHandler:
         self._clock = clock
         self._travel_time_provider = travel_time_provider
         self._solver_timeout_ms = solver_timeout_ms
+        self._fallback_config = (
+            fallback_config
+            if fallback_config is not None
+            else FallbackLadderConfig(mode=FallbackMode.GREEDY_ONLY)
+        )
+        self._primary_solver = primary_solver
+        self._heuristic_solver = heuristic_solver
 
     def handle(self, job: JobRecord, *, worker_id: str) -> JobOutcome:
         """Publish the next immutable plan and complete the job in one transaction."""
@@ -201,12 +221,45 @@ class PlanHandler:
             )
 
             started = time.perf_counter()
-            candidate = nearest_available_rider(problem)
+            outcome = solve_with_fallback(
+                problem,
+                primary_solver=self._primary_solver,
+                heuristic_solver=self._heuristic_solver,
+                prior_plan=current_plan,
+                config=self._fallback_config,
+            )
             solver_time_ms = max(0, int(round((time.perf_counter() - started) * 1000)))
-            if candidate.status not in {PlanStatus.SUCCEEDED, PlanStatus.DEGRADED}:
-                raise DomainValidationError(
-                    "Solver returned a non-publishable plan status",
-                    details={"status": candidate.status.value},
+            if outcome.branch is FallbackBranch.ALL_PATHS_FAILED or outcome.plan is None:
+                logger.warning(
+                    "dispatch_plan_failed store_id=%s job_id=%s branch=%s alert=%s",
+                    job.store_id,
+                    job.id,
+                    outcome.branch.value,
+                    outcome.alert_message,
+                )
+                raise DispatchIQError(
+                    outcome.alert_message or "All solver paths failed",
+                    code="solver_fallback_exhausted",
+                    details={
+                        "store_id": str(job.store_id),
+                        "job_id": str(job.id),
+                        "branch": outcome.branch.value,
+                        "failures": list(outcome.failure_details),
+                    },
+                )
+
+            candidate = outcome.plan
+            if outcome.branch is not FallbackBranch.PRIMARY_SUCCEEDED:
+                logger.warning(
+                    "dispatch_plan_degraded store_id=%s job_id=%s branch=%s "
+                    "degraded_reason=%s retained_prior_version=%s dropped_orders=%d alert=%s",
+                    job.store_id,
+                    job.id,
+                    outcome.branch.value,
+                    candidate.degraded_reason.value if candidate.degraded_reason else "none",
+                    outcome.retained_prior_plan_version,
+                    len(candidate.unassigned_orders),
+                    outcome.alert_message,
                 )
 
             plan_version = expected_version + 1

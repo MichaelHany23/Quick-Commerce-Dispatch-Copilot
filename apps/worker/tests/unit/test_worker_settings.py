@@ -40,3 +40,33 @@ def test_worker_settings_reject_invalid_limits(name: str, value: str) -> None:
 def test_worker_settings_reject_missing_database_url() -> None:
     with pytest.raises(ValueError, match="DATABASE_URL"):
         WorkerSettings.from_env({})
+
+
+def test_worker_settings_parse_and_validate_solver_fallback_flags() -> None:
+    settings = WorkerSettings.from_env(
+        {
+            "DATABASE_URL": "postgresql://db/dispatchiq",
+            "DISPATCH_SOLVER_MODE": "ortools_with_fallback",
+            "DISPATCH_ENABLE_HEURISTIC_FALLBACK": "false",
+            "DISPATCH_RETAIN_PRIOR_PLAN_ON_FAILURE": "0",
+        }
+    )
+    assert settings.solver_mode == "ortools_with_fallback"
+    assert settings.enable_heuristic_fallback is False
+    assert settings.retain_prior_plan_on_failure is False
+
+    with pytest.raises(ValueError, match="DISPATCH_SOLVER_MODE"):
+        WorkerSettings.from_env(
+            {
+                "DATABASE_URL": "postgresql://db/dispatchiq",
+                "DISPATCH_SOLVER_MODE": "unknown_mode",
+            }
+        )
+
+    with pytest.raises(ValueError, match="DISPATCH_ENABLE_HEURISTIC_FALLBACK"):
+        WorkerSettings.from_env(
+            {
+                "DATABASE_URL": "postgresql://db/dispatchiq",
+                "DISPATCH_ENABLE_HEURISTIC_FALLBACK": "maybe",
+            }
+        )

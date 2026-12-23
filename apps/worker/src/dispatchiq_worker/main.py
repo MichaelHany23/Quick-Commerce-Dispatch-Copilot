@@ -24,6 +24,7 @@ from types import FrameType
 
 from dispatchiq_core.geo import Bounds
 from dispatchiq_core.ports import Clock, TravelTimeProvider
+from dispatchiq_optimizer.fallback import FallbackLadderConfig, FallbackMode
 from dispatchiq_persistence.db import create_database_engine, create_session_factory
 from dispatchiq_persistence.repositories.plans import SqlAlchemyDispatchUnitOfWork
 from sqlalchemy import Engine
@@ -132,6 +133,11 @@ def build_runner(
         clock=resolved_clock,
         travel_time_provider=provider,
         solver_timeout_ms=settings.solver_timeout_ms,
+        fallback_config=FallbackLadderConfig(
+            mode=FallbackMode(settings.solver_mode),
+            enable_heuristic_fallback=settings.enable_heuristic_fallback,
+            retain_prior_plan_on_failure=settings.retain_prior_plan_on_failure,
+        ),
     )
     handler = RoutingJobHandler({REPLAN_JOB_TYPE: plan_handler})
     runner = WorkerRunner(
