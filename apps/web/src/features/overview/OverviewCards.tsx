@@ -7,6 +7,8 @@ import {
   type IconName,
 } from "../../components";
 import { formatCairoTime, formatSeconds, shortId } from "../../lib/format";
+import { degradedReasonKey, planStatusKey } from "./overviewModel";
+import { useLocalizedText } from "./useLocalizedText";
 
 export interface KPICardProps {
   title: string;
@@ -173,6 +175,7 @@ function PlanStatusBadge({
   degraded: boolean;
   degradedReason: string | null;
 }) {
+  const t = useLocalizedText();
   const toneByStatus: Record<string, string> = {
     succeeded: "success",
     degraded: "warning",
@@ -187,10 +190,19 @@ function PlanStatusBadge({
       <span
         className={`badge badge--${toneByStatus[status] ?? "neutral"}`}
         data-testid="plan-status-badge"
+        data-status={status}
       >
-        {status}
+        {t(planStatusKey(status))}
       </span>
-      {degraded && <span className="badge badge--warning">Degraded: {degradedReason}</span>}
+      {degraded && (
+        <span
+          className="badge badge--warning"
+          data-testid="plan-degraded-badge"
+          data-degraded-reason={degradedReason ?? "unknown"}
+        >
+          {t("plan.degraded.badge", { reason: t(degradedReasonKey(degradedReason)) })}
+        </span>
+      )}
     </div>
   );
 }

@@ -1,9 +1,16 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { usePrototype, PrototypeBoundary } from "../../app/PrototypeProvider";
 import { SCENARIO_OPTIONS } from "../../app/prototype-options";
 import type { MockScenario } from "../../api/mock-adapter";
-import type { ForecastResponse, KPIResponse, UUID } from "../../api/types";
+import type {
+  AssignmentDTO,
+  ForecastResponse,
+  KPIResponse,
+  OrderResponse,
+  RiderResponse,
+  UUID,
+} from "../../api/types";
 import {
   EmptyForecastState,
   ErrorState,
@@ -12,8 +19,18 @@ import {
   LoadingSkeleton,
 } from "../../components";
 import { CairoMap } from "../map/CairoMap";
+import type { MapSelection } from "../map/mapGeometry";
 import { formatCairoClock, formatCairoTime, shortId } from "../../lib/format";
+import { EntityDetailDrawer } from "./EntityDetailDrawer";
 import { KPICard, PlanCard } from "./OverviewCards";
+import { OverviewFilters } from "./OverviewFilters";
+import { RouteReplayControls } from "./RouteReplayControls";
+import {
+  applyOverviewFilters,
+  DEFAULT_OVERVIEW_FILTERS,
+  degradedReasonKey,
+  type OverviewFilterState,
+} from "./overviewModel";
 import {
   fetchLiveOverviewSnapshot,
   useCurrentPlan,
@@ -27,6 +44,7 @@ import {
   type LiveUpdateOptions,
   type LiveUpdatesController,
 } from "./useLiveUpdates";
+import { useLocalizedText, type LocalizedText } from "./useLocalizedText";
 
 export type OverviewMode = "prototype" | "live";
 
@@ -182,6 +200,10 @@ function PrototypeOverviewContent() {
         <ErrorState error={overviewError} onRetry={handleRetry} testId="overview-error" />
       )}
 
+      {plan?.plan?.degraded && (
+        <DegradedPlanBanner degradedReason={plan.plan.degraded_reason} />
+      )}
+
       <OverviewKpiSection
         kpis={kpis}
         loading={kpisLoading}
@@ -192,18 +214,12 @@ function PrototypeOverviewContent() {
       />
 
       <div className="overview-grid">
-        <section className="panel overview-span-8 map-panel">
-          <MapPanelHeader
-            availableRiders={availableRiders}
-            orderCount={visibleOrders.length}
-            metaChips={[]}
-          />
-          <CairoMap
-            orders={visibleOrders}
-            riders={visibleRiders}
-            assignments={visibleAssignments}
-          />
-        </section>
+        <OverviewMapSection
+          orders={visibleOrders}
+          riders={visibleRiders}
+          assignments={visibleAssignments}
+          metaChips={[]}
+        />
 
         <div className="overview-span-4 overview-side">
           <PlanCard
@@ -269,6 +285,127 @@ function PrototypeOverviewContent() {
   );
 }
 
+function DegradedPlanBanner({
+  degradedReason,
+}: {
+  degradedReason: string | null;
+}) {
+  const t = useLocalizedText();
+  return (
+    <div
+      role="alert"
+      className="badge badge--warning"
+      data-testid="degraded-plan-banner"
+      data-degraded-reason={degradedReason ?? "unknown"}
+      style={{ alignSelf: "flex-start", whiteSpace: "normal" }}
+    >
+      <Icon name="alert" size={13} />{" "}
+      {t("plan.degraded.banner", {
+        reason: t(degradedReasonKey(degradedReason)),
+      })}{" "}
+      {t("plan.degraded.description")}
+    </div>
+  );
+}
+
+function OverviewMapSection({
+  orders,
+  riders,
+  assignments,
+  metaChips,
+}: {
+  orders: readonly OrderResponse[];
+  riders: readonly RiderResponse[];
+  assignments: readonly AssignmentDTO[];
+  metaChips: string[];
+}) {
+  const [filters, setFilters] = useState<OverviewFilterState>({
+    ...DEFAULT_OVERVIEW_FILTERS,
+  });
+  const [selection, setSelection] = useState<MapSelection>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const filtered = useMemo(
+    () =>
+      applyOverviewFilters({
+        orders,
+        riders,
+        assignments,
+        filters,
+      }),
+    [orders, riders, assignments, filters]
+  );
+
+  const totalRiderCount =
+    riders.length > 0
+      ? riders.length
+      : new Set(assignments.map((assignment) => assignment.rider_id)).size;
+  const filteredRiderCount =
+    riders.length > 0
+      ? filtered.riders.length
+      : new Set(filtered.assignments.map((assignment) => assignment.rider_id)).size;
+  const filteredAvailableRiders =
+    riders.length > 0
+      ? filtered.riders.filter((rider) => rider.status === "available").length
+      : new Set(filtered.assignments.map((assignment) => assignment.rider_id)).size;
+
+  const handleFiltersChange = useCallback((next: OverviewFilterState) => {
+    setFilters(next);
+    setSelection(null);
+    setDrawerOpen(false);
+  }, []);
+
+  const handleSelectionChange = useCallback((next: MapSelection) => {
+    setSelection(next);
+    setDrawerOpen(next !== null);
+  }, []);
+
+  const handleReplayOrder = useCallback((orderId: UUID) => {
+    setSelection({ kind: "order", id: orderId });
+  }, []);
+
+  const handleCloseDrawer = useCallback(() => {
+    setDrawerOpen(false);
+    setSelection(null);
+  }, []);
+
+  return (
+    <section className="panel overview-span-8 map-panel">
+      <MapPanelHeader
+        availableRiders={filteredAvailableRiders}
+        orderCount={filtered.orders.length}
+        metaChips={metaChips}
+      />
+      <OverviewFilters
+        filters={filters}
+        onChange={handleFiltersChange}
+        filteredOrders={filtered.orders.length}
+        totalOrders={orders.length}
+        filteredRiders={filteredRiderCount}
+        totalRiders={totalRiderCount}
+      />
+      <CairoMap
+        orders={filtered.orders}
+        riders={filtered.riders}
+        assignments={filtered.assignments}
+        selection={selection}
+        onSelectionChange={handleSelectionChange}
+      />
+      <RouteReplayControls
+        assignments={filtered.assignments}
+        onStepOrder={handleReplayOrder}
+      />
+      <EntityDetailDrawer
+        selection={drawerOpen ? selection : null}
+        orders={filtered.orders}
+        riders={filtered.riders}
+        assignments={filtered.assignments}
+        onClose={handleCloseDrawer}
+      />
+    </section>
+  );
+}
+
 function liveFreshnessOverride(live: LiveUpdatesController | null): string | null {
   if (!live) return null;
   if (live.connection === "disconnected") return "disconnected";
@@ -284,6 +421,7 @@ interface LiveOverviewContentProps {
 }
 
 function LiveOverviewContent({ storeId, liveOptions }: LiveOverviewContentProps) {
+  const t = useLocalizedText();
   const queryClient = useQueryClient();
   const queryKey = useMemo(
     () => ["overview", "live", storeId ?? "all"] as const,
@@ -371,9 +509,13 @@ function LiveOverviewContent({ storeId, liveOptions }: LiveOverviewContentProps)
         >
           <Icon name="alert" size={13} />{" "}
           {live.connection === "disconnected"
-            ? "Disconnected — showing the last loaded snapshot as stale."
-            : "Data is stale — no stream activity within the freshness window."}
+            ? t("overview.stale.banner.disconnected")
+            : t("overview.stale.banner.stale")}
         </div>
+      )}
+
+      {plan?.plan?.degraded && (
+        <DegradedPlanBanner degradedReason={plan.plan.degraded_reason} />
       )}
 
       <OverviewKpiSection
@@ -387,17 +529,15 @@ function LiveOverviewContent({ storeId, liveOptions }: LiveOverviewContentProps)
       />
 
       <div className="overview-grid">
-        <section className="panel overview-span-8 map-panel">
-          <MapPanelHeader
-            availableRiders={availableRiders}
-            orderCount={orders.length}
-            metaChips={[
-              `${availableRiders} riders in plan`,
-              "Rider layer derived from current plan",
-            ]}
-          />
-          <CairoMap orders={orders} riders={[]} assignments={assignments} />
-        </section>
+        <OverviewMapSection
+          orders={orders}
+          riders={[]}
+          assignments={assignments}
+          metaChips={[
+            `${availableRiders} riders in plan`,
+            "Rider layer derived from current plan",
+          ]}
+        />
 
         <div className="overview-span-4 overview-side">
           <PlanCard
@@ -485,6 +625,7 @@ function OverviewKpiSection({
   freshnessOverride,
   onRetry,
 }: OverviewKpiSectionProps) {
+  const t = useLocalizedText();
   const freshnessStatus =
     kpis?.freshness_status ?? (loading ? "loading" : "unknown");
   const showFreshnessOverride =
@@ -492,6 +633,10 @@ function OverviewKpiSection({
     freshnessOverride !== "polling" &&
     freshnessOverride !== "reconnecting";
   const lateOrders = safeNonNegativeCount(kpis?.late_orders);
+  const showStaleBadge =
+    freshnessStatus === "stale" ||
+    freshnessOverride === "stale" ||
+    freshnessOverride === "disconnected";
 
   return (
     <section className="kpi-section" aria-label="Key performance indicators">
@@ -514,6 +659,17 @@ function OverviewKpiSection({
               data-testid="live-freshness-override"
             >
               stream {freshnessOverride}
+            </span>
+          )}
+          {showStaleBadge && (
+            <span
+              className="badge badge--warning"
+              data-testid="kpi-stale-badge"
+            >
+              <Icon name="alert" size={12} />{" "}
+              {freshnessOverride === "disconnected"
+                ? t("overview.freshness.disconnected")
+                : t("overview.freshness.stale")}
             </span>
           )}
         </div>
@@ -645,57 +801,84 @@ function liveDisplayState(live: LiveUpdatesController): LiveDisplayState {
   return live.stale ? "stale" : "live";
 }
 
-const LIVE_DISPLAY: Record<
+const LIVE_DISPLAY_TONE: Record<
   LiveDisplayState,
-  { label: string; tone: "success" | "warning" | "danger" | "info" }
+  "success" | "warning" | "danger" | "info"
 > = {
-  live: { label: "Live", tone: "success" },
-  stale: { label: "Stale data", tone: "warning" },
-  connecting: { label: "Connecting", tone: "info" },
-  reconnecting: { label: "Reconnecting", tone: "warning" },
-  polling: { label: "Polling (5s fallback)", tone: "warning" },
-  disconnected: { label: "Disconnected (stale)", tone: "danger" },
+  live: "success",
+  stale: "warning",
+  connecting: "info",
+  reconnecting: "warning",
+  polling: "warning",
+  disconnected: "danger",
 };
 
-function liveStatusDetail(live: LiveUpdatesController): string {
+function liveDisplayLabel(state: LiveDisplayState, t: LocalizedText): string {
+  switch (state) {
+    case "live":
+      return t("overview.connection.live.label");
+    case "stale":
+      return t("overview.connection.stale.label");
+    case "connecting":
+      return t("overview.connection.connecting.label");
+    case "reconnecting":
+      return t("overview.connection.reconnecting.label");
+    case "polling":
+      return t("overview.connection.polling.label");
+    case "disconnected":
+      return t("overview.connection.disconnected.label");
+    default:
+      return state;
+  }
+}
+
+function liveStatusDetail(live: LiveUpdatesController, t: LocalizedText): string {
   if (live.streamError) return live.streamError;
   if (live.connection === "polling") {
-    return live.fallbackReason ?? "Stream unavailable; refreshing snapshot every 5 seconds.";
+    return live.fallbackReason ?? t("overview.connection.polling.fallback");
   }
   if (live.connection === "live") {
     return live.lastMessageAt
-      ? `Last stream message ${formatCairoClock(live.lastMessageAt)} Cairo`
-      : "Stream connected";
+      ? t("overview.connection.live.lastMessage", {
+          time: formatCairoClock(live.lastMessageAt),
+        })
+      : t("overview.connection.live.connected");
   }
   if (live.connection === "disconnected") {
-    return "Snapshot polling failed; values may be stale.";
+    return t("overview.connection.disconnected.detail");
   }
   if (live.reconnectAttempts > 0) {
-    return `Reconnect attempt ${live.reconnectAttempts}`;
+    return t("overview.connection.reconnectAttempt", {
+      attempt: live.reconnectAttempts,
+    });
   }
-  return "Opening /api/v1/stream";
+  return t("overview.connection.opening");
 }
 
 function LiveConnectionBadge({ live }: { live: LiveUpdatesController }) {
+  const t = useLocalizedText();
   const displayState = liveDisplayState(live);
-  const display = LIVE_DISPLAY[displayState];
+  const tone = LIVE_DISPLAY_TONE[displayState];
+  const label = liveDisplayLabel(displayState, t);
+  const detail = liveStatusDetail(live, t);
   return (
     <div
-      className={`connection-status connection-status--${display.tone}`}
+      className={`connection-status connection-status--${tone}`}
       data-testid="live-connection-status"
       data-state={displayState}
-      title={`${display.label}: ${liveStatusDetail(live)}`}
+      title={`${label}: ${detail}`}
     >
       <span className="connection-status__dot" aria-hidden="true" />
       <span className="connection-status__copy">
-        <span className="connection-status__label">{display.label}</span>
-        <span className="connection-status__detail">{liveStatusDetail(live)}</span>
+        <span className="connection-status__label">{label}</span>
+        <span className="connection-status__detail">{detail}</span>
       </span>
     </div>
   );
 }
 
 function LiveStreamPill({ live }: { live: LiveUpdatesController }) {
+  const t = useLocalizedText();
   const displayState = liveDisplayState(live);
   return (
     <span
@@ -703,7 +886,7 @@ function LiveStreamPill({ live }: { live: LiveUpdatesController }) {
       data-testid="live-stream-pill"
       data-state={displayState}
     >
-      <span className="live-pill__dot" /> {displayState === "live" ? "live" : displayState}
+      <span className="live-pill__dot" /> {liveDisplayLabel(displayState, t)}
     </span>
   );
 }
@@ -715,39 +898,43 @@ function LiveStreamPanel({
   live: LiveUpdatesController;
   onRetry: () => void;
 }) {
+  const t = useLocalizedText();
   const displayState = liveDisplayState(live);
-  const display = LIVE_DISPLAY[displayState];
+  const tone = LIVE_DISPLAY_TONE[displayState];
+  const label = liveDisplayLabel(displayState, t);
 
   return (
     <section className="panel" data-testid="live-stream-panel">
       <div className="panel-header">
         <div>
           <p className="eyebrow">Stream transport</p>
-          <h2>Live Updates</h2>
+          <h2>{t("overview.live.title")}</h2>
         </div>
-        <span className={`badge badge--${display.tone}`} data-testid="live-panel-state">
-          {display.label}
+        <span className={`badge badge--${tone}`} data-testid="live-panel-state">
+          {label}
         </span>
       </div>
       <div className="panel-body replan-panel__body">
         <dl className="detail-grid">
           <div className="detail-item">
-            <dt>Last event ID</dt>
-            <dd className="mono">{live.lastEventId ?? "none"}</dd>
+            <dt>{t("overview.live.lastEventId")}</dt>
+            <dd className="mono">{live.lastEventId ?? t("overview.live.none")}</dd>
           </div>
           <div className="detail-item">
-            <dt>Reconnect attempts</dt>
+            <dt>{t("overview.live.reconnectAttempts")}</dt>
             <dd>{live.reconnectAttempts}</dd>
           </div>
           <div className="detail-item">
-            <dt>Stale</dt>
-            <dd>{live.stale ? "yes" : "no"}</dd>
+            <dt>{t("overview.live.stale")}</dt>
+            <dd>{live.stale ? t("overview.live.yes") : t("overview.live.no")}</dd>
           </div>
           <div className="detail-item">
-            <dt>Last snapshot refresh</dt>
+            <dt>{t("overview.live.lastSnapshotRefresh")}</dt>
             <dd>
               {live.lastSnapshotRefreshAt
-                ? `${formatCairoClock(live.lastSnapshotRefreshAt)} Cairo`
+                ? t("overview.live.lastSnapshotRefreshValue", {
+                    time: formatCairoClock(live.lastSnapshotRefreshAt),
+                  })
                 : "—"}
             </dd>
           </div>
@@ -770,7 +957,7 @@ function LiveStreamPanel({
           onClick={onRetry}
           data-testid="live-retry-button"
         >
-          <Icon name="refresh" size={15} /> Retry connection
+          <Icon name="refresh" size={15} /> {t("overview.live.retry")}
         </button>
         <p className="panel-footnote">
           <Icon name="shield" size={13} /> Reconnects with Last-Event-ID; cursor expiry reloads
@@ -782,13 +969,14 @@ function LiveStreamPanel({
 }
 
 function LiveEventFeed({ live }: { live: LiveUpdatesController }) {
+  const t = useLocalizedText();
   if (live.events.length === 0) {
     return (
       <div className="panel-body" data-testid="live-event-feed">
         <p className="muted-copy">
           {live.connection === "live"
-            ? "Connected to the stream; waiting for plan, KPI, order, or rider events."
-            : "No stream events received yet."}
+            ? t("overview.live.feedWaitingConnected")
+            : t("overview.live.feedWaiting")}
         </p>
       </div>
     );

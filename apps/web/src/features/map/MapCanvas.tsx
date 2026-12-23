@@ -1,20 +1,36 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
-import type { AssignmentDTO, OrderResponse, RiderResponse } from "../../api/types";
+import type {
+  AssignmentDTO,
+  OrderResponse,
+  RiderResponse,
+} from "../../api/types";
 import { formatCairoTime, formatGrams, shortId } from "../../lib/format";
+import { useLocalizedText } from "../overview/useLocalizedText";
 import {
   buildMapGeometry,
-  hitTestMapGeometry,
+  clusterMapPoints,
+  clusterRadius,
+  DEFAULT_CLUSTER_CELL_SIZE,
+  DEFAULT_CLUSTER_THRESHOLD,
+  DEFAULT_MAP_LAYERS,
+  DEFAULT_MAP_VIEWPORT,
+  filterGeometryToViewport,
   MAP_HEIGHT,
   MAP_WIDTH,
   ORDER_STATUS_COLORS,
   RIDER_STATUS_COLORS,
-  type MapGeometry,
+  type MapCluster,
+  type MapLayerId,
+  type MapLayerVisibility,
   type MapSelection,
   type MapStoreInput,
+  type MapViewportBounds,
   type ProjectedOrder,
   type ProjectedRider,
 } from "./mapGeometry";
+
+export type MapTileStatus = "unavailable" | "error" | "available";
 
 export interface MapCanvasProps {
   orders: readonly OrderResponse[];
@@ -23,6 +39,21 @@ export interface MapCanvasProps {
   store?: MapStoreInput;
   /** Overrides the map element test id (defaults to `cairo-map`). */
   testId?: string;
+  /** Optional spatial viewport in schematic map pixel space. */
+  viewport?: Partial<MapViewportBounds>;
+  /** Initial layer visibility; operators can still toggle layers in the map toolbar. */
+  initialLayers?: Partial<MapLayerVisibility>;
+  /** Point count above which deterministic spatial grid clustering activates. */
+  clusterThreshold?: number;
+  /** Base grid cell size in map pixels at the default zoom. */
+  clusterCellSize?: number;
+  /** Zoom-like scalar passed to the clustering grid. */
+  zoom?: number;
+  /** Explicit tile state. The schematic fallback remains usable in every state. */
+  tileStatus?: MapTileStatus;
+  /** Optional controlled selection; when provided selection changes go through onSelectionChange. */
+  selection?: MapSelection;
+  onSelectionChange?: (selection: MapSelection) => void;
 }
 
 interface CanvasColors {
@@ -53,6 +84,23 @@ const FALLBACK_COLORS: CanvasColors = {
 
 const ROUTE_COLORS = ["#38bdf8", "#34d399", "#fbbf24", "#a78bfa"] as const;
 const STORE_COLOR = "#f59e0b";
+const CLUSTER_COLOR = "#4f46e5";
+
+const LAYER_IDS: readonly MapLayerId[] = [
+  "stores",
+  "riders",
+  "orders",
+  "routes",
+  "clusters",
+];
+
+const LAYER_LABEL_KEYS = {
+  stores: "map.layers.stores",
+  riders: "map.layers.riders",
+  orders: "map.layers.orders",
+  routes: "map.layers.routes",
+  clusters: "map.layers.clusters",
+} as const;
 
 function cssVar(element: Element, name: string, fallback: string): string {
   try {
@@ -223,9 +271,11 @@ function drawSchematicBackground(
 
 function drawRouteLayer(
   ctx: CanvasRenderingContext2D,
-  geometry: MapGeometry,
-  selection: MapSelection
+  geometry: ReturnType<typeof buildMapGeometry>,
+  selection: MapSelection,
+  visible: boolean
 ): void {
+  if (!visible) return;
   const highlighted = (riderId: string, orderIds: readonly string[]): boolean => {
     if (!selection) return false;
     if (selection.kind === "rider") return selection.id === riderId;
@@ -233,7 +283,7 @@ function drawRouteLayer(
     return false;
   };
 
-  const drawOne = (route: MapGeometry["routes"][number], emphasis: boolean) => {
+  const drawOne = (route: (typeof geometry.routes)[number], emphasis: boolean) => {
     if (route.points.length < 2) return;
     ctx.save();
     ctx.strokeStyle = ROUTE_COLORS[route.colorIndex % ROUTE_COLORS.length] ?? ROUTE_COLORS[0];
@@ -265,13 +315,58 @@ function drawRouteLayer(
   }
 }
 
+function orderStatusKey(status: string): keyof typeof ORDER_STATUS_COLORS {
+  return status === "created" ||
+    status === "accepted" ||
+    status === "picked_up" ||
+    status === "delivered" ||
+    status === "cancelled"
+    ? status
+    : "created";
+}
+
 function drawOrderLayer(
   ctx: CanvasRenderingContext2D,
-  geometry: MapGeometry,
-  selection: MapSelection
+  geometry: ReturnType<typeof buildMapGeometry>,
+  clusters: readonly MapCluster<ProjectedOrder>[],
+  selection: MapSelection,
+  visible: boolean,
+  clustersVisible: boolean
 ): void {
+  if (!visible) return;
+
+  const multiClusters = clusters.filter((cluster) => cluster.count > 1);
+  const singletonOrders = clusters.flatMap((cluster) =>
+    cluster.count === 1 ? cluster.points : []
+  );
+
+  // Multi-order clusters draw as one primitive plus a single count label.
+  if (clustersVisible && multiClusters.length > 0) {
+    ctx.beginPath();
+    for (const cluster of multiClusters) {
+      const radius = clusterRadius(cluster.count);
+      ctx.moveTo(cluster.x + radius, cluster.y);
+      ctx.arc(cluster.x, cluster.y, radius, 0, Math.PI * 2);
+    }
+    ctx.fillStyle = CLUSTER_COLOR;
+    ctx.fill();
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = "rgba(224, 231, 255, 0.85)";
+    ctx.stroke();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = '700 9px "JetBrains Mono", Consolas, monospace';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const cluster of multiClusters) {
+      ctx.fillText(String(cluster.count), cluster.x, cluster.y + 0.5);
+    }
+    ctx.textAlign = "start";
+    ctx.textBaseline = "alphabetic";
+  }
+
   const groups = new Map<string, ProjectedOrder[]>();
-  for (const order of geometry.orders) {
+  for (const order of singletonOrders) {
     const list = groups.get(order.status) ?? [];
     list.push(order);
     groups.set(order.status, list);
@@ -290,7 +385,7 @@ function drawOrderLayer(
     ctx.stroke();
   }
 
-  const priorityOrders = geometry.orders.filter((order) => order.priority >= 3);
+  const priorityOrders = singletonOrders.filter((order) => order.priority >= 3);
   if (priorityOrders.length > 0) {
     ctx.beginPath();
     for (const order of priorityOrders) {
@@ -301,12 +396,12 @@ function drawOrderLayer(
     ctx.fill();
   }
 
-  if (geometry.orders.length <= 40) {
+  if (singletonOrders.length > 0 && singletonOrders.length <= 40 && multiClusters.length === 0) {
     ctx.fillStyle = "#ffffff";
     ctx.font = '700 8px "JetBrains Mono", Consolas, monospace';
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    for (const order of geometry.orders) {
+    for (const order of singletonOrders) {
       ctx.fillText(order.id.slice(-2), order.x, order.y + 0.5);
     }
     ctx.textAlign = "start";
@@ -325,21 +420,13 @@ function drawOrderLayer(
   }
 }
 
-function orderStatusKey(status: string): keyof typeof ORDER_STATUS_COLORS {
-  return status === "created" ||
-    status === "accepted" ||
-    status === "picked_up" ||
-    status === "delivered" ||
-    status === "cancelled"
-    ? status
-    : "created";
-}
-
 function drawRiderLayer(
   ctx: CanvasRenderingContext2D,
-  geometry: MapGeometry,
-  selection: MapSelection
+  geometry: ReturnType<typeof buildMapGeometry>,
+  selection: MapSelection,
+  visible: boolean
 ): void {
+  if (!visible) return;
   const groups = new Map<string, ProjectedRider[]>();
   for (const rider of geometry.riders) {
     const key = rider.status;
@@ -366,7 +453,8 @@ function drawRiderLayer(
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   for (const rider of geometry.riders) {
-    ctx.fillStyle = rider.status === "available" || rider.status === "planned" ? "#03231f" : "#1c1300";
+    ctx.fillStyle =
+      rider.status === "available" || rider.status === "planned" ? "#03231f" : "#1c1300";
     ctx.fillText(rider.label, rider.x, rider.y + 0.5);
   }
   ctx.textAlign = "start";
@@ -386,9 +474,11 @@ function drawRiderLayer(
 
 function drawStoreLayer(
   ctx: CanvasRenderingContext2D,
-  geometry: MapGeometry,
-  selection: MapSelection
+  geometry: ReturnType<typeof buildMapGeometry>,
+  selection: MapSelection,
+  visible: boolean
 ): void {
+  if (!visible) return;
   const { x, y } = geometry.storePoint;
   const selected = selection === null || selection.kind === "store";
 
@@ -436,7 +526,9 @@ function drawStoreLayer(
 
 function drawGeometry(
   canvas: HTMLCanvasElement,
-  geometry: MapGeometry,
+  geometry: ReturnType<typeof buildMapGeometry>,
+  clusters: readonly MapCluster<ProjectedOrder>[],
+  layers: MapLayerVisibility,
   selection: MapSelection
 ): void {
   // jsdom and non-canvas DOM implementations expose no 2D context API.
@@ -464,24 +556,100 @@ function drawGeometry(
 
   const colors = readColors(canvas);
   drawSchematicBackground(ctx, geometry.width, geometry.height, colors);
-  drawRouteLayer(ctx, geometry, selection);
-  drawOrderLayer(ctx, geometry, selection);
-  drawRiderLayer(ctx, geometry, selection);
-  drawStoreLayer(ctx, geometry, selection);
+  drawRouteLayer(ctx, geometry, selection, layers.routes);
+  drawOrderLayer(ctx, geometry, clusters, selection, layers.orders, layers.clusters);
+  drawRiderLayer(ctx, geometry, selection, layers.riders);
+  drawStoreLayer(ctx, geometry, selection, layers.stores);
 }
 
 function findSelection(
-  geometry: MapGeometry,
+  geometry: ReturnType<typeof buildMapGeometry>,
   selection: MapSelection
 ): { order?: ProjectedOrder; rider?: ProjectedRider; store: boolean } {
   if (!selection) return { store: true };
   if (selection.kind === "order") {
-    return { order: geometry.orders.find((order) => order.id === selection.id), store: false };
+    return {
+      order: geometry.orders.find((order) => order.id === selection.id),
+      store: false,
+    };
   }
   if (selection.kind === "rider") {
-    return { rider: geometry.riders.find((rider) => rider.id === selection.id), store: false };
+    return {
+      rider: geometry.riders.find((rider) => rider.id === selection.id),
+      store: false,
+    };
   }
   return { store: true };
+}
+
+function selectionFromCluster(cluster: MapCluster<ProjectedOrder>): MapSelection {
+  if (cluster.points.length === 0) return null;
+  if (cluster.count === 1) {
+    return { kind: "order", id: cluster.points[0].id };
+  }
+  // Deterministically focus the highest-priority order in a dense cell.
+  let chosen = cluster.points[0];
+  for (const point of cluster.points.slice(1)) {
+    const higherPriority = point.priority > chosen.priority;
+    const samePriorityEarlierId = point.priority === chosen.priority && point.id < chosen.id;
+    if (higherPriority || samePriorityEarlierId) chosen = point;
+  }
+  return { kind: "order", id: chosen.id };
+}
+
+function hitTestVisibleMap({
+  geometry,
+  clusters,
+  layers,
+  x,
+  y,
+}: {
+  geometry: ReturnType<typeof buildMapGeometry>;
+  clusters: readonly MapCluster<ProjectedOrder>[];
+  layers: MapLayerVisibility;
+  x: number;
+  y: number;
+}): MapSelection {
+  let best: { selection: MapSelection; distance: number } = {
+    selection: null,
+    distance: Infinity,
+  };
+  const consider = (selection: MapSelection, px: number, py: number, threshold: number) => {
+    if (!selection) return;
+    const distance = Math.hypot(px - x, py - y);
+    if (distance <= threshold && distance < best.distance) {
+      best = { selection, distance };
+    }
+  };
+
+  if (layers.orders) {
+    for (const cluster of clusters) {
+      const threshold = cluster.count > 1 ? clusterRadius(cluster.count) + 4 : 15;
+      consider(selectionFromCluster(cluster), cluster.x, cluster.y, threshold);
+    }
+  }
+  if (layers.riders) {
+    for (const rider of geometry.riders) {
+      consider({ kind: "rider", id: rider.id }, rider.x, rider.y, 17);
+    }
+  }
+  if (layers.stores) {
+    consider(
+      { kind: "store", id: geometry.store.id },
+      geometry.storePoint.x,
+      geometry.storePoint.y,
+      22
+    );
+  }
+  return best.selection;
+}
+
+function riderIdentityLabel(rider: ProjectedRider | undefined): {
+  label: string;
+  entity: RiderResponse | null;
+} {
+  if (!rider) return { label: "", entity: null };
+  return { label: rider.label, entity: rider.rider.rider };
 }
 
 export function MapCanvas({
@@ -490,38 +658,84 @@ export function MapCanvas({
   assignments,
   store,
   testId = "cairo-map",
+  viewport,
+  initialLayers,
+  clusterThreshold = DEFAULT_CLUSTER_THRESHOLD,
+  clusterCellSize = DEFAULT_CLUSTER_CELL_SIZE,
+  zoom = 11,
+  tileStatus = "unavailable",
+  selection: controlledSelection,
+  onSelectionChange,
 }: MapCanvasProps) {
-  const [selection, setSelection] = useState<MapSelection>(null);
+  const t = useLocalizedText();
+  const [internalSelection, setInternalSelection] = useState<MapSelection>(null);
+  const isSelectionControlled = controlledSelection !== undefined;
+  const activeSelection = isSelectionControlled ? controlledSelection : internalSelection;
+  const [layers, setLayers] = useState<MapLayerVisibility>(() => ({
+    ...DEFAULT_MAP_LAYERS,
+    ...initialLayers,
+  }));
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  const geometry = useMemo(
+  const resolvedViewport = viewport ?? DEFAULT_MAP_VIEWPORT;
+
+  const fullGeometry = useMemo(
     () => buildMapGeometry({ orders, riders, assignments, store }),
     [orders, riders, assignments, store]
   );
+  const geometry = useMemo(
+    () => filterGeometryToViewport(fullGeometry, resolvedViewport),
+    [fullGeometry, resolvedViewport]
+  );
 
-  const found = findSelection(geometry, selection);
+  const orderClusters = useMemo<MapCluster<ProjectedOrder>[]>(() => {
+    if (!layers.orders) return [];
+    return clusterMapPoints(geometry.orders, {
+      threshold: clusterThreshold,
+      cellSize: clusterCellSize,
+      zoom,
+      enabled: layers.clusters,
+    });
+  }, [geometry.orders, layers.orders, layers.clusters, clusterThreshold, clusterCellSize, zoom]);
+
+  const found = findSelection(geometry, activeSelection);
   const hasSelection =
-    selection === null || Boolean(found.order) || Boolean(found.rider) || found.store;
-  const effectiveSelection: MapSelection = hasSelection ? selection : null;
+    activeSelection === null ||
+    Boolean(found.order) ||
+    Boolean(found.rider) ||
+    found.store;
+  const effectiveSelection: MapSelection = hasSelection ? activeSelection : null;
+
+  const updateSelection = useCallback(
+    (next: MapSelection) => {
+      if (!isSelectionControlled) {
+        setInternalSelection(next);
+      }
+      onSelectionChange?.(next);
+    },
+    [isSelectionControlled, onSelectionChange]
+  );
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    drawGeometry(canvas, geometry, effectiveSelection);
-  }, [geometry, effectiveSelection]);
+    drawGeometry(canvas, geometry, orderClusters, layers, effectiveSelection);
+  }, [geometry, orderClusters, layers, effectiveSelection]);
 
   useEffect(() => {
     if (!canvasRef.current) return;
     const observer = new MutationObserver(() => {
       const canvas = canvasRef.current;
-      if (canvas) drawGeometry(canvas, geometry, effectiveSelection);
+      if (canvas) {
+        drawGeometry(canvas, geometry, orderClusters, layers, effectiveSelection);
+      }
     });
     observer.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["data-theme", "class"],
     });
     return () => observer.disconnect();
-  }, [geometry, effectiveSelection]);
+  }, [geometry, orderClusters, layers, effectiveSelection]);
 
   const handleCanvasClick = useCallback(
     (event: ReactMouseEvent<HTMLCanvasElement>) => {
@@ -532,25 +746,34 @@ export function MapCanvas({
       const x = ((event.clientX - rect.left) / rect.width) * geometry.width;
       const y = ((event.clientY - rect.top) / rect.height) * geometry.height;
       if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-      setSelection(hitTestMapGeometry(geometry, x, y));
+      updateSelection(hitTestVisibleMap({ geometry, clusters: orderClusters, layers, x, y }));
     },
-    [geometry]
+    [geometry, orderClusters, layers, updateSelection]
   );
 
   const selectedOrder = found.order;
   const selectedRider = found.rider;
-  const selectedRiderEntity = selectedRider?.rider.rider ?? null;
-  const selectedRiderLabel = selectedRider?.label ?? "";
+  const { label: selectedRiderLabel, entity: selectedRiderEntity } =
+    riderIdentityLabel(selectedRider);
   const storeLabel = geometry.store.label;
 
   const orderCount = geometry.orders.length;
   const riderCount = geometry.riders.length;
   const routeCount = geometry.routes.length;
+  const clusterCount = orderClusters.filter((cluster) => cluster.count > 1).length;
+  const renderedOrderPrimitives = layers.orders ? orderClusters.length : 0;
   const isEmpty = orderCount === 0 && routeCount === 0 && riderCount === 0;
+
+  const tileMessage =
+    tileStatus === "error"
+      ? t("map.tiles.error")
+      : tileStatus === "available"
+        ? t("map.tiles.available")
+        : t("map.tiles.unavailable");
 
   return (
     <div className="map-shell">
-      <div className="map-canvas">
+      <div className="map-canvas" data-tile-state={tileStatus}>
         <canvas
           ref={canvasRef}
           width={MAP_WIDTH}
@@ -558,47 +781,77 @@ export function MapCanvas({
           className="cairo-map"
           role="img"
           tabIndex={0}
-          aria-label={`Schematic Cairo dispatch map: ${orderCount} orders, ${riderCount} riders, ${routeCount} planned routes, dark store ${storeLabel}`}
+          aria-label={t("map.ariaLabel", {
+            orders: orderCount,
+            riders: riderCount,
+            routes: routeCount,
+            store: storeLabel,
+          })}
           data-testid={testId}
           data-order-count={orderCount}
           data-rider-count={riderCount}
           data-route-count={routeCount}
+          data-cluster-count={clusterCount}
+          data-rendered-order-primitives={renderedOrderPrimitives}
           onClick={handleCanvasClick}
           onKeyDown={(event) => {
-            if (event.key === "Escape") setSelection(null);
+            if (event.key === "Escape") updateSelection(null);
           }}
         />
 
         <div className="map-hud map-hud--top">
-          <span className="map-hud__title">Cairo operations map</span>
-          <span className="map-hud__sub" data-testid="map-tile-fallback">
-            Map tiles unavailable — schematic fallback
+          <span className="map-hud__title">{t("map.title")}</span>
+          <span
+            className="map-hud__sub"
+            data-testid="map-tile-fallback"
+            data-tile-state={tileStatus}
+            role={tileStatus === "error" ? "alert" : "status"}
+          >
+            {tileMessage}
           </span>
+          <span className="map-hud__sub">{t("map.tiles.fallbackNote")}</span>
         </div>
 
         {isEmpty && (
           <div
             className="map-hud"
-            style={{ top: "50%", left: "50%", transform: "translate(-50%, -50%)", pointerEvents: "none" }}
+            style={{
+              top: "50%",
+              left: "50%",
+              transform: "translate(-50%, -50%)",
+              pointerEvents: "none",
+            }}
             data-testid="map-empty-state"
           >
-            <span className="map-hud__title">No orders in this window</span>
-            <span className="map-hud__sub">Showing the dark store only — no routes or markers yet.</span>
+            <span className="map-hud__title">{t("map.empty.title")}</span>
+            <span className="map-hud__sub">{t("map.empty.description")}</span>
           </div>
         )}
 
-        <div className="map-hud map-hud--bottom">
-          <span className="map-legend-item">
-            <span className="map-legend-dot map-legend-dot--store" /> Store
+        <div
+          className="map-hud map-hud--bottom"
+          role="list"
+          aria-label={t("map.legend.label")}
+        >
+          <span className="map-legend-item" role="listitem">
+            <span className="map-legend-dot map-legend-dot--store" /> {t("map.legend.store")}
           </span>
-          <span className="map-legend-item">
-            <span className="map-legend-dot map-legend-dot--order" /> Order
+          <span className="map-legend-item" role="listitem">
+            <span className="map-legend-dot map-legend-dot--order" /> {t("map.legend.order")}
           </span>
-          <span className="map-legend-item">
-            <span className="map-legend-dot map-legend-dot--rider" /> Rider
+          <span className="map-legend-item" role="listitem">
+            <span className="map-legend-dot map-legend-dot--rider" /> {t("map.legend.rider")}
           </span>
-          <span className="map-legend-item">
-            <span className="map-legend-line" /> Planned route
+          <span className="map-legend-item" role="listitem">
+            <span className="map-legend-line" /> {t("map.legend.route")}
+          </span>
+          <span className="map-legend-item" role="listitem">
+            <span
+              className="map-legend-dot"
+              style={{ background: CLUSTER_COLOR }}
+              aria-hidden="true"
+            />{" "}
+            {t("map.legend.cluster")}
           </span>
         </div>
 
@@ -617,89 +870,173 @@ export function MapCanvas({
           }}
           data-testid="map-attribution"
         >
-          © OpenStreetMap contributors · schematic geometry, not for navigation
+          {t("map.legend.attribution")}
         </div>
+      </div>
+
+      <div
+        className="map-toolbar"
+        role="group"
+        aria-label={t("map.layers.label")}
+        data-testid="map-toolbar"
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          gap: 8,
+          padding: "10px 12px",
+          borderBottom: "1px solid var(--border)",
+        }}
+      >
+        <span className="eyebrow" style={{ margin: 0 }}>
+          {t("map.layers.label")}
+        </span>
+        {LAYER_IDS.map((layerId) => {
+          const visible = layers[layerId];
+          return (
+            <button
+              key={layerId}
+              type="button"
+              className="chip"
+              aria-pressed={visible}
+              data-testid={`map-layer-toggle-${layerId}`}
+              data-layer={layerId}
+              onClick={() =>
+                setLayers((previous) => ({
+                  ...previous,
+                  [layerId]: !previous[layerId],
+                }))
+              }
+              style={{
+                cursor: "pointer",
+                opacity: visible ? 1 : 0.55,
+                borderStyle: visible ? "solid" : "dashed",
+              }}
+            >
+              {t(LAYER_LABEL_KEYS[layerId])}
+            </button>
+          );
+        })}
+        <span
+          className="chip chip--small mono"
+          data-testid="map-cluster-summary"
+          data-cluster-count={clusterCount}
+          data-rendered-order-primitives={renderedOrderPrimitives}
+        >
+          {t("map.clusterSummary", {
+            rendered: renderedOrderPrimitives,
+            orders: orderCount,
+            clusters: clusterCount,
+          })}
+        </span>
       </div>
 
       <div className="map-selection" data-testid="map-selection">
         {selectedOrder ? (
           <>
             <div>
-              <p className="eyebrow">Selected order</p>
+              <p className="eyebrow">{t("map.selection.orderEyebrow")}</p>
               <strong>...{shortId(selectedOrder.id, 3)}</strong>
               <span className="muted-copy">
-                {selectedOrder.order.status.replaceAll("_", " ")} · priority{" "}
-                {selectedOrder.order.priority}
+                {t("map.selection.orderStatus", {
+                  status: selectedOrder.order.status.replaceAll("_", " "),
+                  priority: selectedOrder.order.priority,
+                })}
               </span>
             </div>
             <div>
-              <p className="eyebrow">Basket</p>
+              <p className="eyebrow">{t("map.selection.basket")}</p>
               <strong>{formatGrams(selectedOrder.order.weight_g)}</strong>
-              <span className="muted-copy">{selectedOrder.order.items.length} line items</span>
+              <span className="muted-copy">
+                {t("map.selection.items", { count: selectedOrder.order.items.length })}
+              </span>
             </div>
             <div>
-              <p className="eyebrow">Promise</p>
-              <strong>{formatCairoTime(selectedOrder.order.promised_by)} Cairo</strong>
+              <p className="eyebrow">{t("map.selection.promise")}</p>
+              <strong>
+                {formatCairoTime(selectedOrder.order.promised_by)} {t("map.selection.cairo")}
+              </strong>
               <span className="muted-copy">
-                {selectedOrder.hasAssignment ? "In current plan" : "Awaiting assignment"}
+                {selectedOrder.hasAssignment
+                  ? t("map.selection.inPlan")
+                  : t("map.selection.awaitingAssignment")}
               </span>
             </div>
           </>
         ) : selectedRider ? (
           <>
             <div>
-              <p className="eyebrow">Selected rider</p>
+              <p className="eyebrow">{t("map.selection.riderEyebrow")}</p>
               <strong>
-                {selectedRiderLabel}
-                {selectedRiderEntity ? ` · ...${shortId(selectedRiderEntity.id, 3)}` : ""}
+                {selectedRiderEntity
+                  ? t("map.selection.riderIdentity", {
+                      label: selectedRiderLabel,
+                      id: shortId(selectedRiderEntity.id, 3),
+                    })
+                  : selectedRiderLabel}
               </strong>
               <span className="muted-copy">
                 {selectedRiderEntity
                   ? selectedRiderEntity.vehicle_type
-                  : "Derived from the current plan"}
+                  : t("map.selection.derivedRider")}
               </span>
             </div>
             <div>
-              <p className="eyebrow">Availability</p>
+              <p className="eyebrow">{t("map.selection.availability")}</p>
               <strong>{selectedRider.status}</strong>
               <span className="muted-copy">
-                {selectedRider.rider.isBusy ? "On active route" : "Idle"}
+                {selectedRider.rider.isBusy
+                  ? t("map.selection.onRoute")
+                  : t("map.selection.idle")}
               </span>
             </div>
             <div>
-              <p className="eyebrow">Load</p>
-              <strong>{selectedRider.rider.assignmentCount} planned orders</strong>
+              <p className="eyebrow">{t("map.selection.load")}</p>
+              <strong>
+                {t("map.selection.plannedOrders", {
+                  count: selectedRider.rider.assignmentCount,
+                })}
+              </strong>
               <span className="muted-copy">
                 {selectedRiderEntity
-                  ? `${selectedRiderEntity.active_orders_count}/${selectedRiderEntity.capacity.max_orders} active · ${formatGrams(selectedRiderEntity.active_weight_g)}/${formatGrams(selectedRiderEntity.capacity.max_weight_g)}`
-                  : "No rider snapshot available"}
+                  ? t("map.selection.riderCapacity", {
+                      active: selectedRiderEntity.active_orders_count,
+                      capacity: selectedRiderEntity.capacity.max_orders,
+                      weight: formatGrams(selectedRiderEntity.active_weight_g),
+                      maxWeight: formatGrams(selectedRiderEntity.capacity.max_weight_g),
+                    })
+                  : t("map.selection.noRiderSnapshot")}
               </span>
             </div>
           </>
-        ) : found.store && selection?.kind === "store" ? (
+        ) : found.store && activeSelection?.kind === "store" ? (
           <>
             <div>
-              <p className="eyebrow">Selected node</p>
+              <p className="eyebrow">{t("map.selection.storeEyebrow")}</p>
               <strong>{storeLabel}</strong>
-              <span className="muted-copy">Dark store anchor</span>
+              <span className="muted-copy">{t("map.selection.storeAnchor")}</span>
             </div>
             <div>
-              <p className="eyebrow">Active queue</p>
+              <p className="eyebrow">{t("map.selection.activeQueue")}</p>
               <strong>
-                {geometry.orders.filter((order) => order.status === "created").length} new orders
+                {t("map.selection.newOrders", {
+                  count: geometry.orders.filter((order) => order.status === "created").length,
+                })}
               </strong>
-              <span className="muted-copy">{orderCount} total in current dataset</span>
+              <span className="muted-copy">
+                {t("map.selection.totalDataset", { count: orderCount })}
+              </span>
             </div>
             <div>
-              <p className="eyebrow">Routes</p>
-              <strong>{routeCount} rider routes</strong>
-              <span className="muted-copy">{assignments.length} planned stops</span>
+              <p className="eyebrow">{t("map.selection.routes")}</p>
+              <strong>{t("map.selection.riderRoutes", { count: routeCount })}</strong>
+              <span className="muted-copy">
+                {t("map.selection.plannedStops", { count: assignments.length })}
+              </span>
             </div>
           </>
         ) : (
-          <p className="muted-copy map-hint">
-            Click an order, rider, or store marker on the schematic map to inspect it.
-          </p>
+          <p className="muted-copy map-hint">{t("map.selection.hint")}</p>
         )}
       </div>
     </div>
