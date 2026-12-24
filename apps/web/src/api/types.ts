@@ -278,4 +278,85 @@ export interface OrderCreateRequest {
   priority?: number;
 }
 
+export type SolverMode = "greedy_only" | "ortools_with_fallback" | "ortools_only";
+
+export type ScenarioSolverMode = "greedy_only" | "ortools_with_fallback";
+
+export interface ScenarioRunRequest {
+  name: string;
+  store_id: UUID;
+  base_plan_version: number;
+  demand_multiplier: number;
+  unavailable_rider_ids: UUID[];
+  solver_mode: ScenarioSolverMode;
+}
+
+export interface ScenarioComparisonDTO {
+  base_plan_version: number;
+  base_assigned_orders: number;
+  scenario_assigned_orders: number;
+  base_unassigned_orders: number;
+  scenario_unassigned_orders: number;
+  projected_late_orders_delta: number;
+  isolated_from_live_state: boolean;
+}
+
+export interface ScenarioDetailResponse {
+  scenario_id: UUID;
+  name: string;
+  store_id: UUID;
+  status: PlanStatus;
+  created_at: string;
+  created_by: string;
+  demand_multiplier: number;
+  unavailable_rider_ids: UUID[];
+  solver_mode: string;
+  comparison: ScenarioComparisonDTO;
+}
+
+export interface ScenarioListResponse {
+  items: ScenarioDetailResponse[];
+}
+
+export interface AuditEntryDTO {
+  id: UUID;
+  occurred_at: string;
+  actor_id: string;
+  actor_role: string;
+  store_id: UUID | null;
+  action: string;
+  resource_type: string;
+  resource_id: string;
+  correlation_id: string;
+  before_ref: Record<string, unknown> | null;
+  after_ref: Record<string, unknown> | null;
+}
+
+export interface AuditListResponse {
+  items: AuditEntryDTO[];
+}
+
+export interface AdminSettingsDTO {
+  config_version: number;
+  solver_time_limit_ms: number;
+  lateness_weight: number;
+  travel_time_weight: number;
+  unassigned_penalty: number;
+  stability_penalty: number;
+  solver_mode: SolverMode;
+  enable_heuristic_fallback: boolean;
+  updated_at: string;
+  updated_by: string;
+}
+
+export interface AdminSettingsPatchRequest {
+  solver_time_limit_ms?: number;
+  lateness_weight?: number;
+  travel_time_weight?: number;
+  unassigned_penalty?: number;
+  stability_penalty?: number;
+  solver_mode?: SolverMode;
+  enable_heuristic_fallback?: boolean;
+}
+
 export type MockScenario = "populated" | "empty" | "error" | "loading" | "no_plan" | "degraded" | "stale";

@@ -1,5 +1,7 @@
+import { useId } from "react";
 import type { ForecastBucketDTO } from "../../api/types";
 import { formatCairoTime } from "../../lib/format";
+import { useLocalizedText } from "../overview/useLocalizedText";
 
 const WIDTH = 760;
 const HEIGHT = 320;
@@ -10,6 +12,8 @@ interface ForecastChartProps {
 }
 
 export function ForecastChart({ buckets }: ForecastChartProps) {
+  const t = useLocalizedText();
+  const summaryId = useId();
   const innerWidth = WIDTH - MARGIN.left - MARGIN.right;
   const innerHeight = HEIGHT - MARGIN.top - MARGIN.bottom;
   const maxValue = Math.max(
@@ -23,13 +27,36 @@ export function ForecastChart({ buckets }: ForecastChartProps) {
 
   const yFor = (value: number) => MARGIN.top + innerHeight - (value / roundedMax) * innerHeight;
 
+  const totalDemand = buckets.reduce((sum, bucket) => sum + bucket.yhat, 0);
+  const peakBucket = buckets.reduce<ForecastBucketDTO | null>(
+    (current, bucket) => (!current || bucket.yhat > current.yhat ? bucket : current),
+    null
+  );
+
+  const summaryText = peakBucket
+    ? t("forecast.chart.summary", {
+        total: totalDemand.toFixed(1),
+        count: buckets.length,
+        peak: peakBucket.yhat.toFixed(1),
+        peakTime: formatCairoTime(peakBucket.bucket_start),
+        lower: (peakBucket.yhat_lower ?? peakBucket.yhat).toFixed(1),
+        upper: (peakBucket.yhat_upper ?? peakBucket.yhat).toFixed(1),
+      })
+    : "";
+
   return (
     <div className="forecast-chart-wrap">
+      {summaryText && (
+        <p id={summaryId} className="muted-copy" data-testid="forecast-chart-summary">
+          {summaryText}
+        </p>
+      )}
       <svg
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         className="forecast-chart"
         role="img"
         aria-label={`Forecast chart showing ${buckets.length} demand buckets with prediction intervals`}
+        aria-describedby={summaryText ? summaryId : undefined}
         data-testid="forecast-chart"
       >
         {ticks.map((tick) => {
@@ -119,13 +146,10 @@ export function ForecastChart({ buckets }: ForecastChartProps) {
       </svg>
       <div className="chart-legend" aria-hidden="true">
         <span>
-          <span className="chart-legend__swatch chart-legend__swatch--a" /> Zone demand bucket A
+          <i className="legend-swatch legend-swatch--a" /> Point forecast (yhat)
         </span>
         <span>
-          <span className="chart-legend__swatch chart-legend__swatch--b" /> Zone demand bucket B
-        </span>
-        <span>
-          <span className="chart-legend__whisker" /> Prediction interval
+          <i className="legend-swatch legend-swatch--whisker" /> Prediction interval (lower–upper)
         </span>
       </div>
     </div>

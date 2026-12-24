@@ -1,9 +1,27 @@
+import { useContext, useEffect, useState, type FormEvent } from "react";
+import { QueryClientContext } from "@tanstack/react-query";
+import { getErrorMessage } from "../../api/client";
+import type {
+  AdminSettingsDTO,
+  MockScenario,
+  SolverMode,
+  UserRole,
+  UUID,
+} from "../../api/types";
+import { useAuthRoles } from "../../api/workflowHooks";
 import { PrototypeBoundary, usePrototype } from "../../app/PrototypeProvider";
 import { SCENARIO_OPTIONS, STORE_OPTIONS } from "../../app/prototype-options";
-import type { MockScenario } from "../../api/mock-adapter";
-import type { UUID } from "../../api/types";
-import { Icon } from "../../components/Icon";
+import { ErrorState, Icon, LoadingSkeleton, RouteGuard } from "../../components";
 import { formatCairoClock, formatCairoDateTime, shortId } from "../../lib/format";
+import { useLocalizedText } from "../overview/useLocalizedText";
+import { useAdminSettings, usePatchAdminSettings } from "./useSettings";
+
+export type SettingsMode = "prototype" | "live";
+
+export interface SettingsPageProps {
+  mode?: SettingsMode;
+  explicitRoles?: readonly UserRole[];
+}
 
 const SCENARIO_HELP: Record<MockScenario, string> = {
   populated: "Nominal mock snapshot with plans, riders, orders, and forecasts.",
@@ -15,15 +33,329 @@ const SCENARIO_HELP: Record<MockScenario, string> = {
   stale: "KPI and forecast snapshots marked stale to demonstrate freshness warnings.",
 };
 
-export function SettingsPage() {
+export function SettingsPage({ mode, explicitRoles }: SettingsPageProps = {}) {
+  const queryClient = useContext(QueryClientContext);
+  const resolvedMode: SettingsMode = mode ?? (queryClient ? "live" : "prototype");
+
+  if (resolvedMode === "live") {
+    return <LiveAdminSettingsContent explicitRoles={explicitRoles} />;
+  }
+
   return (
     <PrototypeBoundary>
-      <SettingsPageContent />
+      <PrototypeSettingsContent />
     </PrototypeBoundary>
   );
 }
 
-function SettingsPageContent() {
+function LiveAdminSettingsContent({
+  explicitRoles,
+}: {
+  explicitRoles?: readonly UserRole[];
+}) {
+  const t = useLocalizedText();
+  const auth = useAuthRoles(explicitRoles);
+  const settingsQuery = useAdminSettings(auth.canAdmin);
+  const patchMutation = usePatchAdminSettings();
+
+  const [solverTimeLimitMs, setSolverTimeLimitMs] = useState("5000");
+  const [latenessWeight, setLatenessWeight] = useState("100");
+  const [travelTimeWeight, setTravelTimeWeight] = useState("10");
+  const [unassignedPenalty, setUnassignedPenalty] = useState("10000");
+  const [stabilityPenalty, setStabilityPenalty] = useState("120");
+  const [solverMode, setSolverMode] = useState<SolverMode>("ortools_with_fallback");
+  const [enableFallback, setEnableFallback] = useState(true);
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [savedVersion, setSavedVersion] = useState<number | null>(null);
+
+  useEffect(() => {
+    const data: AdminSettingsDTO | undefined = settingsQuery.data;
+    if (!data) return;
+    setSolverTimeLimitMs(String(data.solver_time_limit_ms));
+    setLatenessWeight(String(data.lateness_weight));
+    setTravelTimeWeight(String(data.travel_time_weight));
+    setUnassignedPenalty(String(data.unassigned_penalty));
+    setStabilityPenalty(String(data.stability_penalty));
+    setSolverMode(data.solver_mode);
+    setEnableFallback(data.enable_heuristic_fallback);
+  }, [settingsQuery.data]);
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const parsedTime = Number(solverTimeLimitMs);
+    const parsedLateness = Number(latenessWeight);
+    const parsedTravel = Number(travelTimeWeight);
+    const parsedUnassigned = Number(unassignedPenalty);
+    const parsedStability = Number(stabilityPenalty);
+
+    const nums = [
+      parsedTime,
+      parsedLateness,
+      parsedTravel,
+      parsedUnassigned,
+      parsedStability,
+    ];
+    if (
+      nums.some((val) => !Number.isInteger(val) || val < 0) ||
+      parsedTime < 100
+    ) {
+      setValidationError(t("adminSettings.validationError"));
+      setSavedVersion(null);
+      return;
+    }
+
+    setValidationError(null);
+    setSavedVersion(null);
+    patchMutation.mutate(
+      {
+        solver_time_limit_ms: parsedTime,
+        lateness_weight: parsedLateness,
+        travel_time_weight: parsedTravel,
+        unassigned_penalty: parsedUnassigned,
+        stability_penalty: parsedStability,
+        solver_mode: solverMode,
+        enable_heuristic_fallback: enableFallback,
+      },
+      {
+        onSuccess: (updated) => {
+          setSavedVersion(updated.config_version);
+        },
+      }
+    );
+  };
+
+  if (auth.isLoading) {
+    return (
+      <div className="page settings-page" data-testid="settings-page" data-mode="live">
+        <div className="panel panel-body" data-testid="admin-settings-loading">
+          <LoadingSkeleton variant="card" count={2} />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="page settings-page" data-testid="settings-page" data-mode="live">
+      <header className="page-header">
+        <div>
+          <p className="eyebrow">
+            <Icon name="settings" size={14} /> {t("adminSettings.eyebrow")}
+          </p>
+          <h1 className="page-title">{t("adminSettings.title")}</h1>
+          <p className="page-subtitle">{t("adminSettings.subtitle")}</p>
+        </div>
+        <div className="page-actions">
+          <span className="prototype-pill">{t("adminSettings.pill")}</span>
+          {auth.canAdmin && (
+            <button
+              type="button"
+              className="button button--secondary"
+              onClick={() => void settingsQuery.refetch()}
+              disabled={settingsQuery.isFetching}
+              data-testid="admin-settings-refresh"
+            >
+              <Icon name="refresh" size={15} />
+              {t("adminSettings.refresh")}
+            </button>
+          )}
+        </div>
+      </header>
+
+      <RouteGuard
+        allowedRoles={["admin"]}
+        principalRoles={auth.roles}
+        fallback={
+          <section
+            className="panel route-guard"
+            role="alert"
+            aria-live="assertive"
+            data-testid="admin-settings-denied"
+          >
+            <h2>{t("adminSettings.denied.title")}</h2>
+            <p>{t("adminSettings.denied.body")}</p>
+          </section>
+        }
+      >
+        {settingsQuery.error ? (
+          <ErrorState
+            error={
+              settingsQuery.error instanceof Error
+                ? settingsQuery.error
+                : "Failed to load admin settings"
+            }
+            onRetry={() => void settingsQuery.refetch()}
+            testId="admin-settings-error"
+          />
+        ) : settingsQuery.isLoading || !settingsQuery.data ? (
+          <div className="panel panel-body" data-testid="admin-settings-loading">
+            <LoadingSkeleton variant="card" count={2} />
+          </div>
+        ) : (
+          <>
+            <div className="stat-strip" aria-label="Settings metadata">
+              <div className="stat-tile">
+                <span className="stat-tile__label">{t("adminSettings.meta.version")}</span>
+                <strong className="stat-tile__value mono" data-testid="admin-settings-version">
+                  v{settingsQuery.data.config_version}
+                </strong>
+              </div>
+              <div className="stat-tile">
+                <span className="stat-tile__label">{t("adminSettings.meta.updatedAt")}</span>
+                <strong className="stat-tile__value stat-tile__value--small">
+                  {formatCairoDateTime(settingsQuery.data.updated_at)}
+                </strong>
+              </div>
+              <div className="stat-tile">
+                <span className="stat-tile__label">{t("adminSettings.meta.updatedBy")}</span>
+                <strong className="stat-tile__value stat-tile__value--small mono">
+                  {settingsQuery.data.updated_by}
+                </strong>
+              </div>
+            </div>
+
+            <section className="panel">
+              <form
+                className="panel-body form-grid"
+                onSubmit={handleSubmit}
+                data-testid="admin-settings-form"
+                noValidate
+              >
+                <label className="form-field">
+                  <span>{t("adminSettings.field.solverTimeLimit")}</span>
+                  <input
+                    type="number"
+                    className="input"
+                    min={100}
+                    value={solverTimeLimitMs}
+                    onChange={(event) => setSolverTimeLimitMs(event.target.value)}
+                    data-testid="admin-solver-time-input"
+                  />
+                </label>
+
+                <label className="form-field">
+                  <span>{t("adminSettings.field.latenessWeight")}</span>
+                  <input
+                    type="number"
+                    className="input"
+                    min={0}
+                    value={latenessWeight}
+                    onChange={(event) => setLatenessWeight(event.target.value)}
+                    data-testid="admin-lateness-weight-input"
+                  />
+                </label>
+
+                <label className="form-field">
+                  <span>{t("adminSettings.field.travelTimeWeight")}</span>
+                  <input
+                    type="number"
+                    className="input"
+                    min={0}
+                    value={travelTimeWeight}
+                    onChange={(event) => setTravelTimeWeight(event.target.value)}
+                    data-testid="admin-travel-weight-input"
+                  />
+                </label>
+
+                <label className="form-field">
+                  <span>{t("adminSettings.field.unassignedPenalty")}</span>
+                  <input
+                    type="number"
+                    className="input"
+                    min={0}
+                    value={unassignedPenalty}
+                    onChange={(event) => setUnassignedPenalty(event.target.value)}
+                    data-testid="admin-unassigned-penalty-input"
+                  />
+                </label>
+
+                <label className="form-field">
+                  <span>{t("adminSettings.field.stabilityPenalty")}</span>
+                  <input
+                    type="number"
+                    className="input"
+                    min={0}
+                    value={stabilityPenalty}
+                    onChange={(event) => setStabilityPenalty(event.target.value)}
+                    data-testid="admin-stability-penalty-input"
+                  />
+                </label>
+
+                <label className="form-field">
+                  <span>{t("adminSettings.field.solverMode")}</span>
+                  <select
+                    className="select"
+                    value={solverMode}
+                    onChange={(event) => setSolverMode(event.target.value as SolverMode)}
+                    data-testid="admin-solver-mode-select"
+                  >
+                    <option value="ortools_with_fallback">
+                      {t("adminSettings.solverMode.ortoolsWithFallback")}
+                    </option>
+                    <option value="greedy_only">
+                      {t("adminSettings.solverMode.greedyOnly")}
+                    </option>
+                    <option value="ortools_only">
+                      {t("adminSettings.solverMode.ortoolsOnly")}
+                    </option>
+                  </select>
+                </label>
+
+                <label className="form-field checkbox-field">
+                  <input
+                    type="checkbox"
+                    checked={enableFallback}
+                    onChange={(event) => setEnableFallback(event.target.checked)}
+                    data-testid="admin-fallback-checkbox"
+                  />
+                  <span>{t("adminSettings.field.heuristicFallback")}</span>
+                </label>
+
+                {(validationError || patchMutation.error) && (
+                  <div
+                    className="callout callout--warning"
+                    role="alert"
+                    data-testid="admin-settings-save-error"
+                  >
+                    <Icon name="alert" size={16} />
+                    <p>
+                      {validationError ?? getErrorMessage(patchMutation.error)}
+                    </p>
+                  </div>
+                )}
+
+                {savedVersion !== null && (
+                  <div
+                    className="callout callout--info"
+                    role="status"
+                    data-testid="admin-settings-saved"
+                  >
+                    <Icon name="check" size={16} />
+                    <p>{t("adminSettings.saved", { version: savedVersion })}</p>
+                  </div>
+                )}
+
+                <div className="button-row">
+                  <button
+                    type="submit"
+                    className="button button--primary"
+                    disabled={patchMutation.isPending}
+                    data-testid="admin-settings-save"
+                  >
+                    {patchMutation.isPending
+                      ? t("adminSettings.saving")
+                      : t("adminSettings.save")}
+                  </button>
+                </div>
+              </form>
+            </section>
+          </>
+        )}
+      </RouteGuard>
+    </div>
+  );
+}
+
+function PrototypeSettingsContent() {
   const {
     theme,
     setTheme,
@@ -39,10 +371,11 @@ function SettingsPageContent() {
     resetPrototype,
   } = usePrototype();
 
-  const selectedStore = STORE_OPTIONS.find((store) => store.id === selectedStoreId) ?? STORE_OPTIONS[0];
+  const selectedStore =
+    STORE_OPTIONS.find((store) => store.id === selectedStoreId) ?? STORE_OPTIONS[0];
 
   return (
-    <div className="page settings-page" data-testid="settings-page">
+    <div className="page settings-page" data-testid="settings-page" data-mode="prototype">
       <header className="page-header">
         <div>
           <p className="eyebrow">
@@ -247,64 +580,9 @@ function SettingsPageContent() {
                 <dd>mock-adapter (offline)</dd>
               </div>
             </dl>
-            <div className="source-list">
-              <div className="source-item">
-                <span className="status-dot status-dot--success" /> Orders / riders / plan / KPIs:
-                in-memory mock adapter
-              </div>
-              <div className="source-item">
-                <span className="status-dot status-dot--success" /> Map: inline SVG schematic (no
-                tiles)
-              </div>
-              <div className="source-item">
-                <span className="status-dot status-dot--success" /> Forecast: static fixture data
-              </div>
-              <div className="source-item">
-                <span className="status-dot status-dot--warning" /> Worker / solver / Copilot
-                gateway: simulated in browser
-              </div>
-            </div>
           </div>
         </section>
       </div>
-
-      <section className="panel permissions-panel">
-        <div className="panel-header">
-          <div>
-            <p className="eyebrow">Contract reference</p>
-            <h2>Role capability preview</h2>
-            <p className="panel-subtitle">
-              From the shared authorization matrix; informational in this prototype.
-            </p>
-          </div>
-        </div>
-        <div className="permission-grid">
-          <div className="permission-card">
-            <span className="badge badge--neutral">Viewer</span>
-            <ul>
-              <li>Read operational snapshots</li>
-              <li>Run isolated what-if scenarios</li>
-              <li>Cannot mutate orders, riders, or proposals</li>
-            </ul>
-          </div>
-          <div className="permission-card permission-card--active">
-            <span className="badge badge--primary">Dispatcher · current</span>
-            <ul>
-              <li>Read operational snapshots</li>
-              <li>Change rider/order state after validation</li>
-              <li>Confirm Copilot proposals against plan version</li>
-            </ul>
-          </div>
-          <div className="permission-card">
-            <span className="badge badge--warning">Admin</span>
-            <ul>
-              <li>Everything a dispatcher can do</li>
-              <li>Workspace settings and user controls</li>
-              <li>Workspace-scoped audit access</li>
-            </ul>
-          </div>
-        </div>
-      </section>
 
       <section className="panel">
         <div className="panel-header">

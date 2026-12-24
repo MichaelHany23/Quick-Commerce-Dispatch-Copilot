@@ -20,6 +20,12 @@ import type {
   ReadinessResponse,
   ProblemDetails,
   SSEEventData,
+  ScenarioListResponse,
+  ScenarioDetailResponse,
+  ScenarioRunRequest,
+  AuditListResponse,
+  AdminSettingsDTO,
+  AdminSettingsPatchRequest,
 } from "./types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
@@ -84,6 +90,13 @@ export interface ListRidersParams {
   store_id?: UUID;
   status?: string;
   cursor?: string;
+  limit?: number;
+}
+
+export interface ListAuditParams {
+  store_id?: UUID;
+  actor_id?: string;
+  action?: string;
   limit?: number;
 }
 
@@ -307,26 +320,100 @@ export const apiClient = {
     return handleResponse(response);
   },
 
-  async getForecast(params: {
+  async getForecast(params?: {
     zone_id?: string;
     store_id?: UUID;
-    start_utc: string;
+    start_utc?: string;
     horizon_minutes?: number;
   }): Promise<ForecastResponse> {
     const searchParams = new URLSearchParams();
-    if (params.zone_id) searchParams.set("zone_id", params.zone_id);
-    if (params.store_id) searchParams.set("store_id", params.store_id);
-    searchParams.set("start_utc", params.start_utc);
-    if (params.horizon_minutes)
+    if (params?.zone_id) searchParams.set("zone_id", params.zone_id);
+    if (params?.store_id) searchParams.set("store_id", params.store_id);
+    if (params?.start_utc) searchParams.set("start_utc", params.start_utc);
+    if (params?.horizon_minutes)
       searchParams.set("horizon_minutes", String(params.horizon_minutes));
 
+    const query = searchParams.toString();
     const response = await fetch(
-      `${API_BASE_URL}/api/v1/forecast?${searchParams.toString()}`,
+      `${API_BASE_URL}/api/v1/forecast${query ? `?${query}` : ""}`,
       {
         method: "GET",
         headers: { "Content-Type": "application/json", ...getAuthHeaders() },
       }
     );
+    return handleResponse(response);
+  },
+
+  async listScenarios(storeId?: UUID): Promise<ScenarioListResponse> {
+    const searchParams = new URLSearchParams();
+    if (storeId) searchParams.set("store_id", storeId);
+    const query = searchParams.toString();
+    const response = await fetch(
+      `${API_BASE_URL}/api/v1/scenarios${query ? `?${query}` : ""}`,
+      {
+        method: "GET",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+      }
+    );
+    return handleResponse(response);
+  },
+
+  async runScenario(data: ScenarioRunRequest): Promise<ScenarioDetailResponse> {
+    const response = await fetch(`${API_BASE_URL}/api/v1/scenarios/run`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getAuthHeaders(),
+      },
+      body: JSON.stringify(data),
+    });
+    return handleResponse(response);
+  },
+
+  async getScenario(scenarioId: UUID): Promise<ScenarioDetailResponse> {
+    const response = await fetch(`${API_BASE_URL}/api/v1/scenarios/${scenarioId}`, {
+      method: "GET",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+    });
+    return handleResponse(response);
+  },
+
+  async listAudit(params?: ListAuditParams): Promise<AuditListResponse> {
+    const searchParams = new URLSearchParams();
+    if (params?.store_id) searchParams.set("store_id", params.store_id);
+    if (params?.actor_id) searchParams.set("actor_id", params.actor_id);
+    if (params?.action) searchParams.set("action", params.action);
+    if (params?.limit) searchParams.set("limit", String(params.limit));
+    const query = searchParams.toString();
+    const response = await fetch(
+      `${API_BASE_URL}/api/v1/audit${query ? `?${query}` : ""}`,
+      {
+        method: "GET",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+      }
+    );
+    return handleResponse(response);
+  },
+
+  async getAdminSettings(): Promise<AdminSettingsDTO> {
+    const response = await fetch(`${API_BASE_URL}/api/v1/admin/settings`, {
+      method: "GET",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+    });
+    return handleResponse(response);
+  },
+
+  async patchAdminSettings(
+    data: AdminSettingsPatchRequest
+  ): Promise<AdminSettingsDTO> {
+    const response = await fetch(`${API_BASE_URL}/api/v1/admin/settings`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        ...getAuthHeaders(),
+      },
+      body: JSON.stringify(data),
+    });
     return handleResponse(response);
   },
 

@@ -34,6 +34,8 @@ const NAV_GROUPS: { headingKey: TranslationKey; items: NavItem[] }[] = [
   {
     headingKey: "shell.nav.intelligence",
     items: [
+      { labelKey: "nav.scenarios", to: "/scenarios", icon: "layers" },
+      { labelKey: "nav.insights", to: "/insights", icon: "activity" },
       {
         labelKey: "nav.copilot",
         to: "/copilot",
@@ -44,7 +46,11 @@ const NAV_GROUPS: { headingKey: TranslationKey; items: NavItem[] }[] = [
   },
   {
     headingKey: "shell.nav.system",
-    items: [{ labelKey: "nav.settings", to: "/settings", icon: "settings" }],
+    items: [
+      { labelKey: "nav.health", to: "/health", icon: "activity" },
+      { labelKey: "nav.audit", to: "/audit", icon: "shield" },
+      { labelKey: "nav.settings", to: "/settings", icon: "settings" },
+    ],
   },
 ];
 
@@ -54,7 +60,11 @@ const PAGE_TITLE_KEYS: Record<string, TranslationKey> = {
   "/orders": "nav.orders",
   "/riders": "nav.riders",
   "/forecast": "nav.forecast",
+  "/scenarios": "nav.scenarios",
+  "/insights": "nav.insights",
   "/copilot": "nav.copilot",
+  "/health": "nav.health",
+  "/audit": "nav.audit",
   "/settings": "nav.settings",
 };
 

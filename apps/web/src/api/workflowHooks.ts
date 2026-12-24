@@ -8,10 +8,16 @@ import type {
 } from "./types";
 
 export const DISPATCH_ROLES: readonly UserRole[] = ["dispatcher", "admin"];
+export const ADMIN_ROLES: readonly UserRole[] = ["admin"];
 
 export function canDispatchWithRoles(roles: readonly UserRole[] | undefined): boolean {
   if (!roles) return false;
   return roles.some((role) => DISPATCH_ROLES.includes(role));
+}
+
+export function canAdminWithRoles(roles: readonly UserRole[] | undefined): boolean {
+  if (!roles) return false;
+  return roles.some((role) => ADMIN_ROLES.includes(role));
 }
 
 /**
@@ -33,10 +39,13 @@ export function useAuthRoles(explicitRoles?: readonly UserRole[]) {
   const roles: readonly UserRole[] = explicitRoles ?? query.data?.roles ?? [];
   return {
     roles,
+    principal: query.data ?? null,
     isLoading: explicitRoles === undefined && query.isLoading,
     error: explicitRoles === undefined ? query.error : null,
     refetch: query.refetch,
     canDispatch: canDispatchWithRoles(roles),
+    canReadAudit: canDispatchWithRoles(roles),
+    canAdmin: canAdminWithRoles(roles),
   };
 }
 
