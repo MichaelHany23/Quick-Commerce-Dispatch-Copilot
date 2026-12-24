@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 import pytest
@@ -607,7 +607,7 @@ def test_json_schema_is_strict_and_discriminates_all_actions() -> None:
 
 
 def test_copilot_action_type_alias_accepts_every_fixture() -> None:
-    adapter: TypeAdapter[CopilotAction] = TypeAdapter(CopilotAction)  # type: ignore[arg-type]
+    adapter: TypeAdapter[CopilotAction] = TypeAdapter(cast(Any, CopilotAction))
     for _, payload in _valid_actions():
         parsed = adapter.validate_python(payload)
         assert parsed.schema_version == 1
