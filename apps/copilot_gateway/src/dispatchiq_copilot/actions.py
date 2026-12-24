@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 from enum import StrEnum
-from typing import Annotated, Any, Final, Literal
+from typing import Annotated, Any, Final, Literal, cast
 from uuid import UUID
 
 from dispatchiq_core.models import UserRole, UTCDatetime
@@ -302,12 +302,12 @@ ACTION_MODELS: dict[str, type[_ActionBase]] = {
 }
 ALLOWED_ACTION_TYPES: tuple[str, ...] = tuple(ACTION_MODELS)
 
-ActionAdapter: TypeAdapter[CopilotAction] = TypeAdapter(CopilotAction)  # type: ignore[arg-type]
+ActionAdapter: TypeAdapter[CopilotAction] = TypeAdapter(cast(Any, CopilotAction))
 MutatingActionAdapter: TypeAdapter[MutatingCopilotAction] = TypeAdapter(
-    MutatingCopilotAction  # type: ignore[arg-type]
+    cast(Any, MutatingCopilotAction)
 )
 ReadOnlyActionAdapter: TypeAdapter[ReadOnlyCopilotAction] = TypeAdapter(
-    ReadOnlyCopilotAction  # type: ignore[arg-type]
+    cast(Any, ReadOnlyCopilotAction)
 )
 
 _RISK_RANK: dict[RiskLevel, int] = {
@@ -443,9 +443,7 @@ CopilotProposalOutcome = Annotated[
     Field(discriminator="outcome_type"),
 ]
 
-OutcomeAdapter: TypeAdapter[CopilotProposalOutcome] = TypeAdapter(
-    CopilotProposalOutcome  # type: ignore[arg-type]
-)
+OutcomeAdapter: TypeAdapter[CopilotProposalOutcome] = TypeAdapter(cast(Any, CopilotProposalOutcome))
 
 
 def get_copilot_action_json_schema() -> dict[str, Any]:
