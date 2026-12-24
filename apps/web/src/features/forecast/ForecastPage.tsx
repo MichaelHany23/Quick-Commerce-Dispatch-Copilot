@@ -1,5 +1,7 @@
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
+import { QueryClientContext } from "@tanstack/react-query";
 import { PrototypeBoundary } from "../../app/PrototypeProvider";
+import type { ForecastResponse, KPIResponse, UUID } from "../../api/types";
 import {
   EmptyForecastState,
   ErrorState,
@@ -7,19 +9,104 @@ import {
   LoadingSkeleton,
 } from "../../components";
 import { formatCairoDateTime, formatCairoTime, shortId } from "../../lib/format";
+import { useLocalizedText } from "../overview/useLocalizedText";
 import { ForecastChart } from "./ForecastChart";
-import { useForecastData } from "./useForecast";
+import {
+  useForecastData,
+  useLiveForecast,
+  useLiveForecastActuals,
+} from "./useForecast";
 
-export function ForecastPage() {
+export type ForecastMode = "prototype" | "live";
+
+export interface ForecastPageProps {
+  mode?: ForecastMode;
+  storeId?: UUID;
+}
+
+const HORIZON_OPTIONS = [60, 120, 240] as const;
+
+export function ForecastPage({ mode, storeId }: ForecastPageProps = {}) {
+  const queryClient = useContext(QueryClientContext);
+  const resolvedMode: ForecastMode = mode ?? (queryClient ? "live" : "prototype");
+
+  if (resolvedMode === "live") {
+    return <LiveForecastContent storeId={storeId} />;
+  }
+
   return (
     <PrototypeBoundary>
-      <ForecastPageContent />
+      <PrototypeForecastContent />
     </PrototypeBoundary>
   );
 }
 
-function ForecastPageContent() {
+function LiveForecastContent({ storeId }: { storeId?: UUID }) {
+  const [horizonMinutes, setHorizonMinutes] = useState<number>(120);
+  const forecastQuery = useLiveForecast({ storeId, horizonMinutes });
+  const actualsQuery = useLiveForecastActuals(storeId, true);
+
+  return (
+    <ForecastView
+      mode="live"
+      forecast={forecastQuery.data}
+      actuals={actualsQuery.data}
+      isLoading={forecastQuery.isLoading}
+      isFetching={forecastQuery.isFetching}
+      error={forecastQuery.error}
+      horizonMinutes={horizonMinutes}
+      onHorizonChange={setHorizonMinutes}
+      onRefresh={() => {
+        void forecastQuery.refetch();
+        void actualsQuery.refetch();
+      }}
+    />
+  );
+}
+
+function PrototypeForecastContent() {
   const { data: forecast, isLoading, error, refetch, isFetching } = useForecastData();
+  const [horizonMinutes, setHorizonMinutes] = useState<number>(120);
+
+  return (
+    <ForecastView
+      mode="prototype"
+      forecast={forecast}
+      actuals={undefined}
+      isLoading={isLoading}
+      isFetching={isFetching}
+      error={error}
+      horizonMinutes={horizonMinutes}
+      onHorizonChange={setHorizonMinutes}
+      onRefresh={() => void refetch()}
+    />
+  );
+}
+
+interface ForecastViewProps {
+  mode: ForecastMode;
+  forecast: ForecastResponse | undefined;
+  actuals: KPIResponse | undefined;
+  isLoading: boolean;
+  isFetching: boolean;
+  error: unknown;
+  horizonMinutes: number;
+  onHorizonChange: (horizon: number) => void;
+  onRefresh: () => void;
+}
+
+function ForecastView({
+  mode,
+  forecast,
+  actuals,
+  isLoading,
+  isFetching,
+  error,
+  horizonMinutes,
+  onHorizonChange,
+  onRefresh,
+}: ForecastViewProps) {
+  const t = useLocalizedText();
   const [zoneFilter, setZoneFilter] = useState("all");
 
   const zones = useMemo(() => {
@@ -40,29 +127,49 @@ function ForecastPageContent() {
     null
   );
 
+  const hasActuals = actuals?.status === "ok" && actuals.total_orders >= 0;
+  const variance = hasActuals ? actuals.total_orders - totalDemand : null;
+
   return (
-    <div className="page forecast-page" data-testid="forecast-page">
+    <div className="page forecast-page" data-testid="forecast-page" data-mode={mode}>
       <header className="page-header">
         <div>
           <p className="eyebrow">
-            <Icon name="forecast" size={14} /> Demand intelligence
+            <Icon name="forecast" size={14} /> {t("forecast.eyebrow")}
           </p>
-          <h1 className="page-title">Demand Forecast</h1>
-          <p className="page-subtitle">
-            15-minute H3 demand buckets with prediction intervals and freshness metadata.
-          </p>
+          <h1 className="page-title">{t("forecast.title")}</h1>
+          <p className="page-subtitle">{t("forecast.subtitle")}</p>
         </div>
         <div className="page-actions">
-          <span className="prototype-pill">Prototype · static model output</span>
+          <span className="prototype-pill">
+            {mode === "live" ? t("forecast.pill.live") : t("forecast.pill.prototype")}
+          </span>
+          {mode === "live" && (
+            <label className="select-field">
+              <span className="sr-only">{t("forecast.horizon.label")}</span>
+              <select
+                className="select"
+                value={horizonMinutes}
+                onChange={(event) => onHorizonChange(Number(event.target.value))}
+                data-testid="forecast-horizon-filter"
+              >
+                {HORIZON_OPTIONS.map((minutes) => (
+                  <option key={minutes} value={minutes}>
+                    {t("forecast.horizon.option", { minutes })}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <button
             type="button"
             className="button button--secondary"
-            onClick={() => void refetch()}
+            onClick={onRefresh}
             disabled={isFetching}
             data-testid="forecast-refresh"
           >
             <Icon name="refresh" size={15} />
-            Refresh
+            {t("forecast.refresh")}
           </button>
         </div>
       </header>
@@ -70,7 +177,7 @@ function ForecastPageContent() {
       {error ? (
         <ErrorState
           error={error instanceof Error ? error : "Forecast request failed"}
-          onRetry={() => void refetch()}
+          onRetry={onRefresh}
           testId="forecast-error"
         />
       ) : (
@@ -140,7 +247,7 @@ function ForecastPageContent() {
                       </p>
                     </div>
                     <label className="select-field">
-                      <span className="sr-only">Filter forecast by zone</span>
+                      <span className="sr-only">{t("forecast.zone.label")}</span>
                       <Icon name="filter" size={15} />
                       <select
                         className="select"
@@ -148,7 +255,7 @@ function ForecastPageContent() {
                         onChange={(event) => setZoneFilter(event.target.value)}
                         data-testid="forecast-zone-filter"
                       >
-                        <option value="all">All zones</option>
+                        <option value="all">{t("forecast.zone.all")}</option>
                         {zones.map((zone) => (
                           <option key={zone} value={zone}>
                             ...{shortId(zone, 6)}
@@ -197,7 +304,7 @@ function ForecastPageContent() {
                       </div>
                     </dl>
                     {forecast.freshness_status !== "fresh" && (
-                      <div className="callout callout--warning">
+                      <div className="callout callout--warning" data-testid="forecast-freshness-warning">
                         <Icon name="alert" size={16} />
                         <div>
                           <strong>
@@ -206,8 +313,9 @@ function ForecastPageContent() {
                               : "Forecast may be stale"}
                           </strong>
                           <p>
-                            In production this banner would surface missing model updates; the
-                            prototype still displays the last simulated snapshot.
+                            Forecast freshness is currently{" "}
+                            <span className="mono">{forecast.freshness_status}</span>. Verify
+                            upstream model runs before relying on demand intervals.
                           </p>
                         </div>
                       </div>
@@ -215,6 +323,37 @@ function ForecastPageContent() {
                   </div>
                 </aside>
               </div>
+
+              <section className="panel" data-testid="forecast-actual-vs-predicted">
+                <div className="panel-header">
+                  <div>
+                    <p className="eyebrow">{t("forecast.actualVsPredicted.eyebrow")}</p>
+                    <h2>{t("forecast.actualVsPredicted.title")}</h2>
+                  </div>
+                </div>
+                <div className="panel-body">
+                  {hasActuals && variance !== null ? (
+                    <dl className="detail-grid detail-grid--three">
+                      <div className="detail-item">
+                        <dt>{t("forecast.actualVsPredicted.predicted")}</dt>
+                        <dd>{totalDemand.toFixed(1)}</dd>
+                      </div>
+                      <div className="detail-item">
+                        <dt>{t("forecast.actualVsPredicted.actual")}</dt>
+                        <dd>{actuals.total_orders}</dd>
+                      </div>
+                      <div className="detail-item">
+                        <dt>{t("forecast.actualVsPredicted.delta")}</dt>
+                        <dd>{`${variance >= 0 ? "+" : ""}${variance.toFixed(1)}`}</dd>
+                      </div>
+                    </dl>
+                  ) : (
+                    <p className="muted-copy" data-testid="forecast-actuals-unavailable">
+                      {t("forecast.actualVsPredicted.unavailable")}
+                    </p>
+                  )}
+                </div>
+              </section>
 
               <section className="panel">
                 <div className="panel-header">
@@ -260,8 +399,10 @@ function ForecastPageContent() {
       )}
 
       <p className="panel-footnote page-footnote">
-        <Icon name="shield" size={13} /> Forecast values are fixed prototype fixtures, not model
-        inference or measured accuracy.
+        <Icon name="shield" size={13} />{" "}
+        {mode === "live"
+          ? "Forecast intervals are served from /api/v1/forecast with explicit freshness metadata."
+          : "Forecast values are fixed prototype fixtures, not model inference or measured accuracy."}
       </p>
     </div>
   );
