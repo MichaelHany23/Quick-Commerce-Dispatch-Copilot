@@ -25,6 +25,7 @@ from dispatchiq_api.routers.copilot import router as copilot_router
 from dispatchiq_api.routers.dispatch import router as dispatch_router
 from dispatchiq_api.routers.forecast import router as forecast_router
 from dispatchiq_api.routers.health import router as health_router
+from dispatchiq_api.routers.metrics import router as metrics_router
 from dispatchiq_api.routers.operations import router as operations_router
 from dispatchiq_api.routers.orders import router as orders_router
 from dispatchiq_api.routers.stream import router as stream_router
@@ -289,6 +290,7 @@ def create_app(
         )
 
     app.include_router(health_router)
+    app.include_router(metrics_router)
     app.include_router(auth_router)
     app.include_router(orders_router)
     app.include_router(operations_router)

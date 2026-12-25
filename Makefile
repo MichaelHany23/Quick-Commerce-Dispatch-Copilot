@@ -1,4 +1,4 @@
-.PHONY: setup lint test db-up db-down demo-up sim-day demo-down demo-reset
+.PHONY: setup lint test eval db-up db-down demo-up sim-day demo-down demo-reset
 
 setup:
 	uv sync --all-packages --locked
@@ -14,6 +14,9 @@ lint:
 test:
 	uv run pytest
 	corepack pnpm test
+
+eval:
+	uv run python evals/run_all.py --mode fixture --days 2 --seeds 1,2 --scale small --solver-time-limit-ms 100
 
 db-up:
 	docker compose -f infra/docker/compose.yaml up --wait db

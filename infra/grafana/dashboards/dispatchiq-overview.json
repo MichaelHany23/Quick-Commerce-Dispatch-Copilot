@@ -1,0 +1,64 @@
+{
+  "title": "DispatchIQ Operations & Reliability Overview",
+  "uid": "dispatchiq-overview-v1",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "HTTP Requests by Status Class",
+      "targets": [
+        {
+          "expr": "sum by (status_class) (rate(dispatchiq_http_requests_total[5m]))",
+          "legendFormat": "{{status_class}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Average API Latency by Route (s)",
+      "targets": [
+        {
+          "expr": "rate(dispatchiq_http_request_duration_seconds_sum[5m]) / clamp_min(rate(dispatchiq_http_request_duration_seconds_count[5m]), 1)",
+          "legendFormat": "{{route}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Re-Plan Jobs by Status",
+      "targets": [
+        {
+          "expr": "sum by (status) (increase(dispatchiq_replan_jobs_total[15m]))",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Solver Fallback Activations",
+      "targets": [
+        {
+          "expr": "sum by (reason) (increase(dispatchiq_solver_fallback_total[15m]))",
+          "legendFormat": "{{reason}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Copilot Proposals by Fallback Mode",
+      "targets": [
+        {
+          "expr": "sum by (fallback_mode) (increase(dispatchiq_copilot_proposals_total[15m]))",
+          "legendFormat": "{{fallback_mode}}"
+        }
+      ]
+    }
+  ]
+}
