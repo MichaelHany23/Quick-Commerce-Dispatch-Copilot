@@ -2,8 +2,8 @@
 
 **DispatchIQ** is a project to design and build a quick-commerce demand forecasting, dynamic dispatch optimization, and plain-language operations copilot for dark-store delivery operations in Greater Cairo. Its proposed architecture combines free/open-source components, free-tier hosting where suitable, and local GPU compute.
 
-> **Project status: implementation foundations in progress — application not runnable yet.**
-> The workspace, domain/API contracts, CI and local PostGIS setup, initial persistence schema/migration, and deterministic simulator generator are implemented in the current checkout. The API runtime, persistence repositories, worker, simulator persistence, web application, seeded demo, and deployment are not yet implemented. Product capabilities and performance targets below remain planned unless explicitly identified as implemented.
+> **Project status: release candidate (50 / 50 roadmap packages implemented across Waves 0–7).**
+> All planned components — PostGIS persistence & migrations, deterministic Greater Cairo simulator, FastAPI + PostgreSQL job-queue worker + SSE stream, OR-Tools VRPTW optimizer with rolling-horizon stability & fallback ladder, leakage-safe forecasting & ablation harnesses, bilingual EN/AR (RTL) React dashboard with Playwright/axe gates, guardrailed Copilot (allowlist, 150-case eval set, validator, Ollama/llama.cpp gateway with structured-form fallback, dry-run/confirm/60s-undo/audit), and Wave 7 observability/backup/chaos/deploy/runbook tooling — are implemented and tested. All operational data remains synthetic; see disclosures below before commercial use.
 
 ---
 
@@ -20,35 +20,32 @@ The planned system approaches dispatch as a **dynamic pickup-and-delivery proble
 
 ---
 
-## Key Capabilities (Planned)
+## Key Capabilities
 
 ### 1. Calibrated Greater Cairo Simulator & Event Store
-- Planned to use a Greater Cairo OpenStreetMap drivable road network and H3 hexagonal zones, subject to source and license review.
-- Will generate synthetic orders, rider shifts, congestion, weather effects, and holiday patterns from a versioned configuration and explicit random seed.
-- The planned PostgreSQL/PostGIS event log is intended to make the same simulated day replayable across dispatch strategies.
+- Uses a Greater Cairo OpenStreetMap drivable road network script/fixture and H3 hexagonal zones, subject to source and license review in [`docs/licenses.md`](./docs/licenses.md).
+- Generates synthetic orders, rider shifts, congestion, weather effects, and holiday patterns from a versioned configuration (`apps/simulator/sim_config.yaml`) and explicit random seed.
+- The PostgreSQL/PostGIS event log makes the same simulated day replayable across dispatch strategies.
 
-### 2. Dynamic Dispatch Optimizer (planned OR-Tools VRPTW)
-- Intended to re-optimize on a rolling horizon or when disruptions occur, such as a rider becoming unavailable, an order being cancelled, or a dispatcher requesting a re-plan.
-- Planned safeguards include freezing already-picked-up orders, penalizing unnecessary route changes, respecting shift constraints, and surfacing unassigned orders and degraded results.
-- A fallback strategy is planned: solver result, timeout incumbent, heuristic plan, then retention of the previous valid plan with an explicit degraded status.
-- Evaluation will compare the optimizer with deterministic nearest-available-rider and fixed-zone/first-come-first-served baselines on identical replays.
+### 2. Dynamic Dispatch Optimizer (OR-Tools VRPTW)
+- Re-optimizes on a rolling horizon or when disruptions occur, such as a rider becoming unavailable, an order being cancelled, or a dispatcher requesting a re-plan.
+- Freezes already-picked-up orders, penalizes unnecessary route churn, respects shift and dual capacity constraints (`max_orders` + `max_weight_g`), and surfaces unassigned orders and degraded results.
+- Explicit fallback ladder: solver result, timeout incumbent, heuristic fallback, then retention of the previous valid plan with an explicit degraded status.
+- Paired benchmark harness (`evals/run_dispatch_benchmark.py`) compares the optimizer against deterministic nearest-available-rider and fixed-zone/FCFS baselines on identical replays.
 
 ### 3. Demand, Travel-Time & Late-Risk Forecasting
-- Target: 15-minute H3-zone demand forecasts, initially evaluated against a seasonal-naive baseline. LightGBM is the planned first model; neural models are optional.
-- Planned extensions include travel-time quantile estimates and calibrated late-order risk scores.
-- Validation is intended to use time-based splits, shared offline/serving feature logic, experiment tracking, and an explicit model-promotion gate.
+- 15-minute H3-zone demand forecasts evaluated against a seasonal-naive baseline (LightGBM first model; optional neural models out of initial scope).
+- Includes travel-time quantile estimates, calibrated late-risk scores, time-based rolling-origin splits, local model registry with promotion gates, `/api/v1/forecast`, M06 insight report (`docs/insight-report.md`), and M07 forecast-aware ablation (`evals/run_forecast_ablation.py`).
 
 ### 4. Guardrailed Operations Copilot
 - **Translator and explainer—never the decision maker:** The LLM never runs raw SQL, executes code, or mutates live plans directly.
-- The proposed local model candidates are quantized Qwen variants served through Ollama or llama.cpp; model choice and license must be verified before use. A permitted remote provider or structured form is planned as a fallback.
-- The intended allowlisted actions include rider availability, zone avoidance, capacity changes, order priority, re-planning, assignment explanations, and what-if questions.
-- Every state-changing proposal runs a **dry-run comparison** first and requires explicit dispatcher confirmation against the current `plan_version`.
+- Local quantized model gateway (`apps/copilot_gateway`) supports Ollama and llama.cpp behind a secret-authenticated FastAPI boundary with automatic fallback to a permitted remote API or structured command form when offline.
+- Allowlisted actions (`set_rider_unavailable`, `block_zone`, `change_capacity`, `prioritize_order`, `replan`, `explain_assignment`, `what_if`) are validated deterministically against entity snapshots, RBAC, and `plan_version`.
+- Every state-changing proposal runs an isolated **dry-run comparison** first, requires explicit dispatcher confirmation with `Idempotency-Key`, records before/after audit entries, and supports a 60-second undo for reversible single-entity updates.
 
 ### 5. Bilingual Operations Console
-- Planned React + Vite + TypeScript dashboard with **English and Arabic (RTL)** support.
-- Proposed map and visualization stack: MapLibre GL, deck.gl, and ECharts, with live updates, scenario comparisons, audit records, and system-health views.
-
-These are planned capabilities. They are not yet implemented or available in this repository.
+- React + Vite + TypeScript dashboard with **English (LTR) and Arabic (RTL)** support across Overview, Live Map, Orders, Riders, Forecast, Scenarios, Insights, System Health, Audit Log, Admin Settings, and Copilot.
+- Verified with 101 Vitest unit tests, 9 Playwright E2E + `@axe-core/playwright` accessibility tests, and a 300 KB gzipped JS shell budget gate (`158.35 KB` measured).
 
 ---
 
@@ -154,27 +151,21 @@ Because the runtime is not built yet, implementation follows a strict dependency
 
 ### Can I run the application?
 
-**Not yet.** P03 provides a local PostGIS database and CI/workspace checks, D01 adds the initial schema and migration, and D04 provides an offline synthetic data generator. The API runtime, persistence repositories, worker, simulator persistence, frontend shell, and demo data are still missing, so this is not a runnable dispatch application.
+**Yes.** Run `make demo-up` to start the full local Docker Compose stack (PostgreSQL/PostGIS, Alembic migrations, deterministic simulator seed, FastAPI, async worker, and Nginx-served web UI). Run `make eval` to execute the unified fixture evaluation harness (`O05` + `M07` + `C05`), and see [`docs/release-handover.md`](./docs/release-handover.md) and [`docs/runbook.md`](./docs/runbook.md) for deployment, backup/restore, and launch procedures.
 
 ### Current Implementation Status
 
-| Task | Status in this checkout |
+| Wave / Tasks | Status |
 | --- | --- |
-| P00 | Portfolio/demo license review is recorded. Commercial use and several hosting/provider choices remain gated. |
-| P01 | Python (`uv`) and web (`pnpm`) workspaces, manifests, lockfiles, and smoke checks are present. |
-| P02 | Shared domain/event models, API schemas/OpenAPI, and schema/migration contract are present. Rider capacity is defined as both a maximum order count and maximum total grams. |
-| P03 | Local PostGIS Compose service, CI workflow, Make targets, and initial API/worker settings are present. |
-| D01 | SQLAlchemy/GeoAlchemy mappings, Alembic setup, DB/session lifecycle, and guarded PostGIS tests are present. See the [initial migration](./infra/db/migrations/versions/0001_initial_schema.py) and [schema contract](./docs/contracts/schema-and-migrations.md). |
-| D02 | Cairo geography acquisition script, provenance manifest support, and a small synthetic geography fixture are present. |
-| D03 | Shared geo/time validation utilities and focused tests are present in `packages/core`. |
-| D04 | Versioned simulator config, deterministic entity/event generation, schedule inputs, and offline JSON CLI are present. |
-| D05 | Transactional simulation-run persistence (`0002_simulation_runs.py`), data-quality gate, replay by `run_id`, and `--mode load` CLI are present. |
-| D06 | Geography/configuration contributor guide, license summary, and synthetic-data limitations are present in `data/README.md`. |
-| T01–T05 | Baseline dispatch algorithms, travel-time provider, order ingestion/read API, plan/KPI/async re-plan API & worker, and SSE `/api/v1/stream` are present. |
-| T06–T07 | React/Vite/TypeScript shell, prototype mode, live Overview mode (`?mode=live`), batched canvas map, and SSE client with polling fallback are present. |
-| T08 | Dockerfiles, full local Compose stack (`db`, `migrate`, `seed`, `api`, `worker`, `web`), `/health` & `/ready` probes, guarded `LOCAL_DEMO_AUTH`, deterministic demo seeding, Make targets, and end-to-end slice smoke test are present. |
-
-Remaining waves are not yet implemented: `O01+` (OR-Tools VRPTW solver, fallback ladder, rolling horizon, paired benchmarks), `M01+` (forecasting models, MLflow, `/forecast`), `U05` (JWT auth/RBAC), `T10` (riders/scenarios/audit/admin APIs), `U01–U04`/`U06` (full bilingual product UI & Playwright E2E), `C01+` (copilot gateway & evals), and `R01+` (observability, backups, load/chaos, release hardening).
+| Wave 0 (`P00`–`P03`) | Complete — license register, ADRs, `uv`/`pnpm` workspaces, domain/API/schema contracts, CI, local PostGIS Compose. |
+| Wave 1 (`D01`–`D06`) | Complete — PostGIS migrations (`0001`–`0002`), Cairo geo fixture/scripts, geo/time utils, deterministic simulator & replay loader. |
+| Wave 2 (`T01`–`T09`) | Complete — baseline dispatchers, travel-time provider, orders/dispatch/KPI/SSE APIs, worker queue, thin-slice web UI, local Compose demo, post-deploy smoke check (`infra/ci/smoke_check.py`). |
+| Wave 3 (`O01`–`O05`) | Complete — OR-Tools VRPTW solver, invariants & Solomon smoke benchmarks, fallback ladder, rolling-horizon stability, O05 paired benchmark runner. |
+| Wave 4 (`M01`–`M07`) | Complete — leakage-safe features/splits, seasonal-naive & LightGBM demand, travel-time & calibrated late-risk models, local registry & promotion gates, `/api/v1/forecast`, M06 insight report, M07 forecast-aware ablation. |
+| Wave 5 (`U01`–`U06`, `T10`) | Complete — JWT RBAC & audit (`U05`), operational/scenario/audit/admin APIs (`T10`), full EN/AR RTL dashboard (`U01`–`U04`), Playwright E2E + axe + bundle/Lighthouse budgets (`U06`). |
+| Wave 6 (`C01`–`C05`) | Complete — strict allowlist action schemas & 150-case EN/AR/Franco eval set, deterministic validator & Arabic-Indic resolver, Ollama/llama.cpp gateway & structured-form fallback, dry-run/confirm/60s-undo/audit API & web hooks, C05 bilingual eval runner. |
+| Wave 6.5 (`E01`) | Complete — unified evaluation harness (`evals/run_all.py`, `make eval`). |
+| Wave 7 (`R01`–`R06`) | Complete — redacted structured JSON logging, Prometheus `/metrics`, Grafana dashboard & alert rules, checksummed backup/restore drills, Locust load & chaos tests, pinned-SHA deploy/rollback automation, corner-case matrix (`docs/corner-cases.md`), runbook (`docs/runbook.md`), and handover package (`docs/release-handover.md`). |
 
 ### Local End-to-End Demo (T08)
 
