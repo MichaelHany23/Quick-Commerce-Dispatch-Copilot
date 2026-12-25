@@ -1,0 +1,40 @@
+groups:
+  - name: dispatchiq-alerts
+    rules:
+      - alert: DispatchIQHighAPIErrorRate
+        expr: >
+          sum(rate(dispatchiq_http_requests_total{status_class="5xx"}[5m]))
+          / clamp_min(sum(rate(dispatchiq_http_requests_total[5m])), 1) > 0.05
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "DispatchIQ API 5xx error rate above 5%"
+          runbook: "docs/runbook.md#high-api-error-rate"
+
+      - alert: DispatchIQFrequentSolverFallback
+        expr: increase(dispatchiq_solver_fallback_total[15m]) > 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "DispatchIQ optimizer fell back more than 5 times in 15 minutes"
+          runbook: "docs/runbook.md#frequent-solver-fallback"
+
+      - alert: DispatchIQReplanJobFailures
+        expr: increase(dispatchiq_replan_jobs_total{status="failed"}[10m]) > 3
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "DispatchIQ worker reported repeated re-plan job failures"
+          runbook: "docs/runbook.md#replan-job-failures"
+
+      - alert: DispatchIQCopilotStructuredFallbackSpike
+        expr: increase(dispatchiq_copilot_proposals_total{fallback_mode="structured_form"}[15m]) > 10
+        for: 5m
+        labels:
+          severity: info
+        annotations:
+          summary: "Copilot gateway unavailable; clients using structured-form fallback"
+          runbook: "docs/runbook.md#copilot-gateway-unavailable"
