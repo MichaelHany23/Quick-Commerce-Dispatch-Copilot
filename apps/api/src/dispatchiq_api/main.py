@@ -21,6 +21,7 @@ from starlette.responses import JSONResponse, Response
 
 from dispatchiq_api.dependencies import ProblemError, get_clock, get_current_principal
 from dispatchiq_api.routers.auth import router as auth_router
+from dispatchiq_api.routers.copilot import router as copilot_router
 from dispatchiq_api.routers.dispatch import router as dispatch_router
 from dispatchiq_api.routers.forecast import router as forecast_router
 from dispatchiq_api.routers.health import router as health_router
@@ -51,6 +52,7 @@ _STATUS_BY_ERROR_CODE: dict[str, int] = {
     "invalid_transition": 409,
     "capacity_exceeded": 409,
     "stale_plan_version": 409,
+    "proposal_expired": 409,
     "outside_shift": 409,
 }
 _TITLE_BY_STATUS: dict[int, str] = {
@@ -293,6 +295,7 @@ def create_app(
     app.include_router(dispatch_router)
     app.include_router(forecast_router)
     app.include_router(stream_router)
+    app.include_router(copilot_router)
     app.dependency_overrides.clear()
 
     def _canonical_openapi() -> dict[str, Any]:

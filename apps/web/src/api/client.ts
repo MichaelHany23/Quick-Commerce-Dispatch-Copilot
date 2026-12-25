@@ -26,6 +26,12 @@ import type {
   AuditListResponse,
   AdminSettingsDTO,
   AdminSettingsPatchRequest,
+  CopilotMessageRequest,
+  CopilotMessageResponse,
+  CopilotConfirmRequest,
+  CopilotConfirmResponse,
+  CopilotUndoRequest,
+  CopilotUndoResponse,
 } from "./types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
@@ -410,6 +416,50 @@ export const apiClient = {
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
+        ...getAuthHeaders(),
+      },
+      body: JSON.stringify(data),
+    });
+    return handleResponse(response);
+  },
+
+  async copilotMessage(data: CopilotMessageRequest): Promise<CopilotMessageResponse> {
+    const response = await fetch(`${API_BASE_URL}/api/v1/copilot/message`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getAuthHeaders(),
+      },
+      body: JSON.stringify(data),
+    });
+    return handleResponse(response);
+  },
+
+  async copilotConfirm(
+    data: CopilotConfirmRequest,
+    idempotencyKey?: string
+  ): Promise<CopilotConfirmResponse> {
+    const response = await fetch(`${API_BASE_URL}/api/v1/copilot/confirm`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey || getIdempotencyKey(),
+        ...getAuthHeaders(),
+      },
+      body: JSON.stringify(data),
+    });
+    return handleResponse(response);
+  },
+
+  async copilotUndo(
+    data: CopilotUndoRequest,
+    idempotencyKey?: string
+  ): Promise<CopilotUndoResponse> {
+    const response = await fetch(`${API_BASE_URL}/api/v1/copilot/undo`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey || getIdempotencyKey(),
         ...getAuthHeaders(),
       },
       body: JSON.stringify(data),

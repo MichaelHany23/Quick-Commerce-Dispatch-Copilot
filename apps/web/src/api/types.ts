@@ -359,4 +359,67 @@ export interface AdminSettingsPatchRequest {
   enable_heuristic_fallback?: boolean;
 }
 
+export interface CopilotMessageRequest {
+  text: string;
+  locale?: string;
+  store_id: UUID;
+  current_plan_version: number;
+  request_id?: UUID;
+}
+
+export interface CopilotDryRunDiffDTO {
+  base_plan_version: number;
+  before_assigned_orders: number;
+  after_assigned_orders: number;
+  before_unassigned_orders: number;
+  after_unassigned_orders: number;
+  projected_late_orders_delta: number;
+  affected_entities: string[];
+  summary: string;
+  isolated_from_live_state: boolean;
+}
+
+export interface CopilotMessageResponse {
+  status: "proposal" | "read_only" | "clarify" | "refuse" | "fallback_structured_form";
+  proposal_id: UUID | null;
+  outcome: Record<string, unknown> | null;
+  preview: CopilotDryRunDiffDTO | null;
+  plan_version: number;
+  expires_at: string | null;
+  requires_confirmation: boolean;
+  fallback_mode: "none" | "remote_api" | "structured_form";
+  provider_name: string;
+  model_name: string | null;
+  error_codes: string[];
+}
+
+export interface CopilotConfirmRequest {
+  proposal_id: UUID;
+  expected_plan_version: number;
+}
+
+export interface CopilotConfirmResponse {
+  proposal_id: UUID;
+  status: "confirmed";
+  applied_actions: string[];
+  plan_version: number;
+  job_id: UUID | null;
+  audit_id: UUID;
+  undo_supported: boolean;
+  undo_expires_at: string | null;
+  undo_limitation_note: string | null;
+}
+
+export interface CopilotUndoRequest {
+  proposal_id: UUID;
+  expected_plan_version: number;
+}
+
+export interface CopilotUndoResponse {
+  proposal_id: UUID;
+  status: "undone";
+  reverted_actions: string[];
+  audit_id: UUID;
+}
+
 export type MockScenario = "populated" | "empty" | "error" | "loading" | "no_plan" | "degraded" | "stale";
