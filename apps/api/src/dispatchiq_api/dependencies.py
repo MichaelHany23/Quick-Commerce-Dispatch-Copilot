@@ -23,6 +23,11 @@ from dispatchiq_api.auth import (
     require_roles,
     verify_access_token,
 )
+from dispatchiq_api.services.copilot import (
+    CopilotUnitOfWork,
+    CopilotUnitOfWorkFactory,
+    CopilotWorkflowService,
+)
 from dispatchiq_api.services.forecast import ForecastService, ForecastUnitOfWorkFactory
 from dispatchiq_api.services.operations import (
     AdminSettingsService,
@@ -235,10 +240,28 @@ def get_forecast_service(
     return ForecastService(unit_of_work_factory=unit_of_work_factory, clock=clock)
 
 
+def get_copilot_service(request: Request) -> CopilotWorkflowService:
+    """Return the app-scoped C04 copilot workflow service."""
+    service = getattr(request.app.state, "copilot_service", None)
+    if service is None:
+        uow_factory = cast(
+            CopilotUnitOfWorkFactory,
+            cast(object, get_operations_unit_of_work_factory(request)),
+        )
+        service = CopilotWorkflowService(
+            unit_of_work_factory=uow_factory,
+            clock=get_clock(request),
+        )
+        request.app.state.copilot_service = service
+    return cast(CopilotWorkflowService, service)
+
+
 __all__ = [
+    "CopilotUnitOfWork",
     "ProblemError",
     "get_admin_settings_service",
     "get_clock",
+    "get_copilot_service",
     "get_current_principal",
     "get_dispatch_service",
     "get_dispatch_unit_of_work_factory",
