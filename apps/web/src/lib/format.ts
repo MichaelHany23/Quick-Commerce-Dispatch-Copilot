@@ -72,6 +72,21 @@ export function formatSeconds(seconds: number): string {
   return remaining ? `${minutes}m ${remaining}s` : `${minutes}m`;
 }
 
+const SOLVER_DISPLAY_NAMES: Record<string, string> = {
+  ortools_vrptw: "OR-Tools VRPTW",
+  ortools_cvrptw_v1: "OR-Tools VRPTW",
+  nearest_available_rider: "Nearest Rider Baseline",
+  fixed_zone_fcfs: "Fixed-Zone FCFS Baseline",
+};
+
+export function formatSolverName(solverName: string): string {
+  const normalized = solverName.trim().toLowerCase();
+  if (SOLVER_DISPLAY_NAMES[normalized]) {
+    return SOLVER_DISPLAY_NAMES[normalized];
+  }
+  return solverName.replaceAll("_", " ");
+}
+
 export function shortId(id: string, length = 8): string {
   return id.slice(-length).toUpperCase();
 }

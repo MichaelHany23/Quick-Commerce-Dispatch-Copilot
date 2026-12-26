@@ -1,8 +1,9 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   AssignmentDTO,
+  ForecastResponse,
   KPIResponse,
   OrderResponse,
   PlanCurrentResponse,
@@ -11,6 +12,7 @@ import type {
   SSEEventData,
   UUID,
 } from "../../src/api/types";
+import { I18nProvider } from "../../src/i18n";
 import {
   OverviewPage,
   resolveOverviewMode,
@@ -533,5 +535,182 @@ describe("OverviewPage live mode", () => {
       expect(screen.getByTestId("cairo-map")).toHaveAttribute("data-order-count", "2");
     });
     unmount();
+  });
+
+  it("honors ?mode=prototype and ?mode=mock query overrides, renders live 60-min forecast, triggers re-plan, and localizes Arabic RTL", async () => {
+    const originalUrl = globalThis.window.location.href;
+    try {
+      globalThis.history.pushState({}, "", "/overview?mode=prototype");
+      expect(resolveOverviewMode()).toBe("prototype");
+      globalThis.history.pushState({}, "", "/overview?mode=mock");
+      expect(resolveOverviewMode()).toBe("prototype");
+      expect(resolveOverviewMode("?mode=live")).toBe("live");
+    } finally {
+      globalThis.history.pushState({}, "", originalUrl);
+    }
+
+    const orders = [makeOrder(ORDER_A, [31.3, 30.06])];
+    const basePlanV1 = makePlan(1, orders);
+    if (!basePlanV1.plan) {
+      throw new Error("Expected v1 plan fixture");
+    }
+    let currentPlan: PlanCurrentResponse = {
+      ...basePlanV1,
+      plan: {
+        ...basePlanV1.plan,
+        solver_name: "nearest_available_rider",
+        degraded: true,
+        degraded_reason: "heuristic_fallback",
+        objective: {
+          lateness_s: 0,
+          travel_time_s: 300,
+          unassigned_count: 1,
+          workload_imbalance_s: 0,
+          total_cost: 2300000,
+        },
+      },
+    };
+    const liveForecast: ForecastResponse = {
+      model_version: "lgbm-demand-v1.3",
+      generated_at: "2026-12-21T10:00:00Z",
+      freshness_status: "fresh",
+      buckets: [
+        {
+          zone_id: "883e628e63fffff",
+          h3_resolution: 8,
+          bucket_start: "2026-12-21T10:15:00Z",
+          horizon_minutes: 15,
+          yhat: 16.4,
+          yhat_lower: 12.0,
+          yhat_upper: 21.0,
+        },
+      ],
+    };
+    let replanCalls = 0;
+    const stream = createControlledStream();
+    openStreams.push(stream);
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url;
+        const method = (init?.method ?? "GET").toUpperCase();
+
+        if (url.includes("/api/v1/stream")) return stream.response;
+        if (url.includes("/api/v1/auth/me")) {
+          return jsonResponse({
+            actor_id: "local-demo-dispatcher",
+            roles: ["dispatcher"],
+            store_ids: null,
+            expires_at: "2026-12-22T10:00:00Z",
+          });
+        }
+        if (url.includes("/api/v1/orders")) {
+          return jsonResponse({ items: orders, next_cursor: null });
+        }
+        if (url.includes("/api/v1/plan/current")) {
+          return jsonResponse(currentPlan);
+        }
+        if (url.includes("/api/v1/kpis")) {
+          return jsonResponse(makeKpis({ total_orders: 1 }));
+        }
+        if (url.includes("/api/v1/forecast")) {
+          return jsonResponse(liveForecast);
+        }
+        if (url.includes("/api/v1/plan/replan") && method === "POST") {
+          replanCalls += 1;
+          const basePlanV2 = makePlan(2, orders);
+          if (!basePlanV2.plan) {
+            throw new Error("Expected v2 plan fixture");
+          }
+          currentPlan = {
+            ...basePlanV2,
+            plan: {
+              ...basePlanV2.plan,
+              solver_name: "ortools_vrptw",
+            },
+          };
+          return new Response(
+            JSON.stringify({
+              job_id: "99999999-9999-4999-8999-999999999999",
+              status: "queued",
+              store_id: STORE_ID,
+              expected_plan_version: 1,
+            }),
+            { status: 202, headers: { "content-type": "application/json" } }
+          );
+        }
+        if (url.includes("/api/v1/jobs/")) {
+          return jsonResponse({
+            job_id: "99999999-9999-4999-8999-999999999999",
+            job_type: "replan",
+            store_id: STORE_ID,
+            status: "succeeded",
+            expected_plan_version: 1,
+            result_plan_id: currentPlan.plan?.id ?? null,
+            error_code: null,
+            error_detail: null,
+            attempts: 1,
+            created_at: "2026-12-21T10:01:00Z",
+            updated_at: "2026-12-21T10:01:01Z",
+          });
+        }
+        throw new Error(`Unexpected request: ${method} ${url}`);
+      })
+    );
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 0 } },
+    });
+    const first = render(
+      <QueryClientProvider client={queryClient}>
+        <I18nProvider initialLocale="en">
+          <OverviewPage mode="live" liveOptions={{ staleAfterMs: 30_000 }} />
+        </I18nProvider>
+      </QueryClientProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("forecast-table")).toBeInTheDocument();
+      expect(screen.getByTestId("plan-card")).toHaveTextContent("Nearest Rider Baseline");
+      expect(screen.getByTestId("plan-card")).toHaveTextContent("2,300,000");
+      expect(screen.getByTestId("plan-degraded-badge")).toHaveTextContent(
+        "Degraded: Heuristic fallback"
+      );
+    });
+    expect(screen.getByTestId("forecast-card")).toHaveTextContent("lgbm-demand-v1.3");
+    expect(screen.getByTestId("forecast-table")).toHaveTextContent("16.4");
+
+    fireEvent.click(screen.getByTestId("live-replan-button"));
+    await waitFor(() => {
+      expect(replanCalls).toBe(1);
+      expect(screen.getByTestId("plan-card")).toHaveTextContent("v2");
+      expect(screen.getByTestId("plan-card")).toHaveTextContent("OR-Tools VRPTW");
+    });
+    first.unmount();
+
+    const arClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 0 } },
+    });
+    const rtlView = render(
+      <QueryClientProvider client={arClient}>
+        <I18nProvider initialLocale="ar">
+          <OverviewPage mode="live" liveOptions={{ staleAfterMs: 30_000 }} />
+        </I18nProvider>
+      </QueryClientProvider>
+    );
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+        "نظرة عامة على التوزيع"
+      );
+      expect(screen.getByTestId("kpi-total-orders")).toHaveTextContent("إجمالي الطلبات");
+      expect(screen.getByTestId("plan-card")).toHaveTextContent("خطة التوزيع الحالية");
+    });
+    rtlView.unmount();
   });
 });

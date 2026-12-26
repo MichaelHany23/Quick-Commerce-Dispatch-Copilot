@@ -1,7 +1,11 @@
 import { useState } from "react";
 import { getErrorMessage } from "../../api/client";
 import type { UUID } from "../../api/types";
-import { resolvePlanVersion, useCurrentPlan } from "../../api/workflowHooks";
+import {
+  resolvePlanVersion,
+  useCurrentPlan,
+  useScopedStoreId,
+} from "../../api/workflowHooks";
 import { EmptyState, ErrorState, Icon, LoadingSkeleton } from "../../components";
 import { formatCairoDateTime } from "../../lib/format";
 import { useLocalizedText } from "../overview/useLocalizedText";
@@ -17,10 +21,12 @@ export interface ScenariosPageProps {
 
 export function ScenariosPage({ storeId }: ScenariosPageProps = {}) {
   const t = useLocalizedText();
-  const effectiveStoreId = storeId ?? DEFAULT_STORE_ID;
-  const scenariosQuery = useScenarios(storeId);
-  const currentPlanQuery = useCurrentPlan(storeId);
-  const runScenarioMutation = useRunScenario(storeId);
+  const scopedStoreId = useScopedStoreId(storeId);
+  const scenariosQuery = useScenarios(scopedStoreId);
+  const currentPlanQuery = useCurrentPlan(scopedStoreId);
+  const effectiveStoreId =
+    scopedStoreId ?? currentPlanQuery.data?.plan?.store_id ?? DEFAULT_STORE_ID;
+  const runScenarioMutation = useRunScenario(scopedStoreId);
   const [selectedId, setSelectedId] = useState<UUID | null>(null);
 
   const items = scenariosQuery.data?.items ?? [];

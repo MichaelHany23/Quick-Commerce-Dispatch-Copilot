@@ -2,6 +2,7 @@ import { useContext, useMemo, useState } from "react";
 import { QueryClientContext } from "@tanstack/react-query";
 import { PrototypeBoundary } from "../../app/PrototypeProvider";
 import type { ForecastResponse, KPIResponse, UUID } from "../../api/types";
+import { useScopedStoreId } from "../../api/workflowHooks";
 import {
   EmptyForecastState,
   ErrorState,
@@ -28,10 +29,11 @@ const HORIZON_OPTIONS = [60, 120, 240] as const;
 
 export function ForecastPage({ mode, storeId }: ForecastPageProps = {}) {
   const queryClient = useContext(QueryClientContext);
+  const resolvedStoreId = useScopedStoreId(storeId);
   const resolvedMode: ForecastMode = mode ?? (queryClient ? "live" : "prototype");
 
   if (resolvedMode === "live") {
-    return <LiveForecastContent storeId={storeId} />;
+    return <LiveForecastContent storeId={resolvedStoreId} />;
   }
 
   return (

@@ -198,6 +198,32 @@ def test_get_current_principal_denies_by_default_and_allows_explicit_local_demo(
         "store_ids": None,
     }
 
+    demo_client = TestClient(demo_app)
+    for role_name, expected_role in (
+        ("viewer", UserRole.VIEWER),
+        ("dispatcher", UserRole.DISPATCHER),
+        ("admin", UserRole.ADMIN),
+    ):
+        role_resp = demo_client.get(
+            "/_test/principal", headers={"X-Demo-Role": f"  {role_name.upper()} "}
+        )
+        assert role_resp.status_code == 200
+        assert role_resp.json() == {
+            "actor_id": f"local-demo-{expected_role.value}",
+            "roles": [expected_role.value],
+            "store_ids": None,
+        }
+
+    invalid_role_resp = demo_client.get("/_test/principal", headers={"X-Demo-Role": "superadmin"})
+    assert invalid_role_resp.status_code == 422
+    assert invalid_role_resp.json()["code"] == "validation_error"
+
+    # X-Demo-Role is completely ignored when LOCAL_DEMO_AUTH is disabled.
+    assert (
+        TestClient(denied_app).get("/_test/principal", headers={"X-Demo-Role": "admin"}).status_code
+        == 401
+    )
+
 
 def test_cors_allowed_origins_parsing_and_header_enforcement() -> None:
     settings = APISettings.from_env(
@@ -217,6 +243,18 @@ def test_cors_allowed_origins_parsing_and_header_enforcement() -> None:
 
     allowed = client.get("/health", headers={"Origin": "http://127.0.0.1:5173"})
     assert allowed.headers.get("access-control-allow-origin") == "http://127.0.0.1:5173"
+
+    preflight = client.options(
+        "/api/v1/auth/me",
+        headers={
+            "Origin": "http://127.0.0.1:5173",
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "X-Demo-Role",
+        },
+    )
+    assert preflight.status_code == 200
+    allow_headers = (preflight.headers.get("access-control-allow-headers") or "").lower()
+    assert "x-demo-role" in allow_headers
 
     blocked = client.get("/health", headers={"Origin": "https://untrusted.example"})
     assert blocked.headers.get("access-control-allow-origin") is None

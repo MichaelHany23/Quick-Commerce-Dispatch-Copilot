@@ -1,5 +1,11 @@
-import { useCallback, useMemo, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useContext, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiClient, getErrorMessage } from "../../api/client";
+import {
+  LiveScopeContext,
+  useAuthRoles,
+  useScopedStoreId,
+} from "../../api/workflowHooks";
 import { usePrototype, PrototypeBoundary } from "../../app/PrototypeProvider";
 import { SCENARIO_OPTIONS } from "../../app/prototype-options";
 import type { MockScenario } from "../../api/mock-adapter";
@@ -59,15 +65,21 @@ export interface OverviewPageProps {
   liveOptions?: LiveUpdateOptions;
 }
 
-export function resolveOverviewMode(): OverviewMode {
+export function resolveOverviewMode(search?: string): OverviewMode {
+  try {
+    const rawSearch = search ?? window.location.search;
+    const modeParam = new URLSearchParams(rawSearch).get("mode")?.trim().toLowerCase();
+    if (modeParam === "prototype" || modeParam === "mock") {
+      return "prototype";
+    }
+    if (modeParam === "live") {
+      return "live";
+    }
+  } catch {
+    // Non-browser or restricted environments fall back to build config.
+  }
   const env = import.meta.env as Record<string, string | undefined>;
   if (env.VITE_OVERVIEW_MODE === "live") return "live";
-  try {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("mode") === "live") return "live";
-  } catch {
-    // Non-browser or restricted environments keep the prototype default.
-  }
   return "prototype";
 }
 
@@ -88,8 +100,11 @@ export function resolveOverviewStoreId(explicitStoreId?: UUID): UUID | undefined
 }
 
 export function OverviewPage({ mode, storeId, liveOptions }: OverviewPageProps = {}) {
-  const resolvedMode = mode ?? resolveOverviewMode();
-  const resolvedStoreId = resolveOverviewStoreId(storeId);
+  const liveScope = useContext(LiveScopeContext);
+  const resolvedMode =
+    mode ??
+    (liveScope ? (liveScope.isLiveMode ? "live" : "prototype") : resolveOverviewMode());
+  const resolvedStoreId = useScopedStoreId(storeId);
   if (resolvedMode === "live") {
     return <LiveOverviewContent storeId={resolvedStoreId} liveOptions={liveOptions} />;
   }
@@ -101,6 +116,7 @@ export function OverviewPage({ mode, storeId, liveOptions }: OverviewPageProps =
 }
 
 function PrototypeOverviewContent() {
+  const t = useLocalizedText();
   const {
     scenario,
     setScenario: setPrototypeScenario,
@@ -155,12 +171,10 @@ function PrototypeOverviewContent() {
       <header className="page-header">
         <div>
           <p className="eyebrow">
-            <Icon name="activity" size={14} /> Operations pulse · Cairo
+            <Icon name="activity" size={14} /> {t("overview.eyebrow")}
           </p>
-          <h1 className="page-title">Dispatch Overview</h1>
-          <p className="page-subtitle">
-            Quick-Commerce Dispatch Copilot — live operations snapshot in prototype simulation mode.
-          </p>
+          <h1 className="page-title">{t("overview.title")}</h1>
+          <p className="page-subtitle">{t("overview.subtitle.prototype")}</p>
         </div>
         <div className="page-actions">
           <label className="field-inline">
@@ -191,7 +205,7 @@ function PrototypeOverviewContent() {
             data-testid="refresh-button"
           >
             <Icon name="refresh" size={15} />
-            Refresh
+            {t("overview.refresh")}
           </button>
         </div>
       </header>
@@ -240,11 +254,9 @@ function PrototypeOverviewContent() {
         <section className="panel overview-span-8 forecast-panel" data-testid="forecast-card">
           <div className="panel-header">
             <div>
-              <p className="eyebrow">Prediction</p>
-              <h2>Demand Forecast (Next 60 min)</h2>
-              <p className="panel-subtitle">
-                H3 demand buckets with prediction intervals · times in Africa/Cairo.
-              </p>
+              <p className="eyebrow">{t("overview.forecast.eyebrow")}</p>
+              <h2>{t("overview.forecast.title")}</h2>
+              <p className="panel-subtitle">{t("overview.forecast.subtitle")}</p>
             </div>
             {forecast?.model_version && (
               <span className="chip">
@@ -263,8 +275,8 @@ function PrototypeOverviewContent() {
         <section className="panel overview-span-4 events-panel">
           <div className="panel-header">
             <div>
-              <p className="eyebrow">Event stream</p>
-              <h2>Live Event Feed</h2>
+              <p className="eyebrow">{t("overview.events.eyebrow")}</p>
+              <h2>{t("overview.events.title")}</h2>
             </div>
             <span className="live-pill">
               <span className="live-pill__dot" /> simulated
@@ -276,10 +288,11 @@ function PrototypeOverviewContent() {
 
       <footer className="overview-footer">
         <span>
-          <Icon name="shield" size={14} /> Prototype mode: KPI, plan, forecast, and event data
-          are simulated. No live service is contacted.
+          <Icon name="shield" size={14} /> {t("overview.footer.prototype")}
         </span>
-        <span className="mono">scenario:{scenario}</span>
+        <span className="mono" dir="ltr">
+          scenario:{scenario}
+        </span>
       </footer>
     </div>
   );
@@ -294,16 +307,19 @@ function DegradedPlanBanner({
   return (
     <div
       role="alert"
-      className="badge badge--warning"
+      className="callout callout--warning"
       data-testid="degraded-plan-banner"
       data-degraded-reason={degradedReason ?? "unknown"}
-      style={{ alignSelf: "flex-start", whiteSpace: "normal" }}
     >
-      <Icon name="alert" size={13} />{" "}
-      {t("plan.degraded.banner", {
-        reason: t(degradedReasonKey(degradedReason)),
-      })}{" "}
-      {t("plan.degraded.description")}
+      <Icon name="alert" size={16} />
+      <div>
+        <strong>
+          {t("plan.degraded.banner", {
+            reason: t(degradedReasonKey(degradedReason)),
+          })}
+        </strong>
+        <p>{t("plan.degraded.description")}</p>
+      </div>
     </div>
   );
 }
@@ -423,12 +439,29 @@ interface LiveOverviewContentProps {
 function LiveOverviewContent({ storeId, liveOptions }: LiveOverviewContentProps) {
   const t = useLocalizedText();
   const queryClient = useQueryClient();
+  const auth = useAuthRoles();
+  const [replanBusy, setReplanBusy] = useState(false);
+  const [replanStatus, setReplanStatus] = useState<{
+    tone: "info" | "warning";
+    message: string;
+  } | null>(null);
+
   const queryKey = useMemo(
     () => ["overview", "live", storeId ?? "all"] as const,
     [storeId]
   );
 
   const snapshotQuery = useLiveOverview(storeId, true);
+  const forecastQuery = useQuery({
+    queryKey: ["overview", "live-forecast", storeId ?? "all", 60] as const,
+    queryFn: () =>
+      apiClient.getForecast({
+        store_id: storeId,
+        horizon_minutes: 60,
+      }),
+    staleTime: 30_000,
+    retry: false,
+  });
 
   const refreshSnapshot = useCallback(async () => {
     const snapshot = await fetchLiveOverviewSnapshot(storeId);
@@ -446,14 +479,81 @@ function LiveOverviewContent({ storeId, liveOptions }: LiveOverviewContentProps)
   const orders = snapshot?.orders ?? [];
   const plan = snapshot?.plan;
   const kpis = snapshot?.kpis;
+  const forecast = forecastQuery.data;
   const assignments = plan?.plan?.assignments ?? [];
   const availableRiders = new Set(assignments.map((assignment) => assignment.rider_id)).size;
   const snapshotError = snapshotQuery.error instanceof Error ? snapshotQuery.error : null;
   const isLoading = snapshotQuery.isLoading && !snapshot;
+  const canTriggerReplan = auth.principal ? auth.canDispatch : true;
+  const targetReplanStoreId = storeId ?? plan?.plan?.store_id ?? orders[0]?.store_id;
 
   const handleRetry = () => {
     void snapshotQuery.refetch();
+    void forecastQuery.refetch();
     live.retry();
+  };
+
+  const handleTriggerReplan = async () => {
+    if (!targetReplanStoreId || replanBusy) return;
+    setReplanBusy(true);
+    setReplanStatus(null);
+    try {
+      const targetPlan =
+        plan?.plan?.store_id === targetReplanStoreId
+          ? plan
+          : await apiClient.getCurrentPlan(targetReplanStoreId);
+      const expectedVersion =
+        targetPlan?.status === "no_plan" || !targetPlan?.plan
+          ? null
+          : targetPlan.plan.version;
+      const accepted = await apiClient.replan({
+        store_id: targetReplanStoreId,
+        trigger: "manual_replan",
+        expected_plan_version: expectedVersion,
+      });
+      setReplanStatus({
+        tone: "info",
+        message: t("overview.replan.queued", {
+          jobId: shortId(accepted.job_id),
+          status: accepted.status,
+        }),
+      });
+
+      for (let poll = 0; poll < 8; poll += 1) {
+        try {
+          const job = await apiClient.getJob(accepted.job_id);
+          if (
+            job.status === "succeeded" ||
+            job.status === "degraded" ||
+            job.status === "failed"
+          ) {
+            setReplanStatus({
+              tone: job.status === "failed" ? "warning" : "info",
+              message: t("overview.replan.queued", {
+                jobId: shortId(accepted.job_id),
+                status: job.status,
+              }),
+            });
+            break;
+          }
+        } catch {
+          break;
+        }
+        await new Promise((resolve) => window.setTimeout(resolve, 400));
+      }
+
+      await refreshSnapshot();
+      void queryClient.invalidateQueries({ queryKey: ["plan"] });
+      void queryClient.invalidateQueries({ queryKey: ["orders"] });
+      void queryClient.invalidateQueries({ queryKey: ["audit"] });
+    } catch (error) {
+      setReplanStatus({
+        tone: "warning",
+        message: getErrorMessage(error),
+      });
+    } finally {
+      setReplanBusy(false);
+    }
   };
 
   const freshnessOverride = liveFreshnessOverride(live);
@@ -469,16 +569,29 @@ function LiveOverviewContent({ storeId, liveOptions }: LiveOverviewContentProps)
       <header className="page-header">
         <div>
           <p className="eyebrow">
-            <Icon name="activity" size={14} /> Operations pulse · Cairo
+            <Icon name="activity" size={14} /> {t("overview.eyebrow")}
           </p>
-          <h1 className="page-title">Dispatch Overview</h1>
+          <h1 className="page-title">{t("overview.title")}</h1>
           <p className="page-subtitle">
-            Live operations snapshot from the API and SSE stream.
-            {storeId ? ` Store ${shortId(storeId)}.` : " All permitted stores."}
+            {storeId
+              ? t("overview.subtitle.liveStore", { store: shortId(storeId) })
+              : t("overview.subtitle.liveAll")}
           </p>
         </div>
         <div className="page-actions">
           <LiveConnectionBadge live={live} />
+          {canTriggerReplan && (
+            <button
+              type="button"
+              onClick={() => void handleTriggerReplan()}
+              disabled={replanBusy || !targetReplanStoreId}
+              className="button button--primary"
+              data-testid="live-replan-button"
+            >
+              <Icon name={replanBusy ? "clock" : "play"} size={15} />
+              {replanBusy ? t("overview.replan.inProgress") : t("overview.replan.trigger")}
+            </button>
+          )}
           <button
             type="button"
             onClick={handleRetry}
@@ -487,10 +600,21 @@ function LiveOverviewContent({ storeId, liveOptions }: LiveOverviewContentProps)
             data-testid="refresh-button"
           >
             <Icon name="refresh" size={15} />
-            Refresh
+            {t("overview.refresh")}
           </button>
         </div>
       </header>
+
+      {replanStatus && (
+        <div
+          role="status"
+          className={`callout callout--${replanStatus.tone}`}
+          data-testid="live-replan-status"
+        >
+          <Icon name={replanStatus.tone === "warning" ? "alert" : "check"} size={16} />
+          <p>{replanStatus.message}</p>
+        </div>
+      )}
 
       {snapshotError && (
         <ErrorState
@@ -503,14 +627,15 @@ function LiveOverviewContent({ storeId, liveOptions }: LiveOverviewContentProps)
       {liveStale && (
         <div
           role="status"
-          className="badge badge--warning"
+          className="callout callout--warning"
           data-testid="live-stale-banner"
-          style={{ alignSelf: "flex-start" }}
         >
-          <Icon name="alert" size={13} />{" "}
-          {live.connection === "disconnected"
-            ? t("overview.stale.banner.disconnected")
-            : t("overview.stale.banner.stale")}
+          <Icon name="alert" size={16} />
+          <p>
+            {live.connection === "disconnected"
+              ? t("overview.stale.banner.disconnected")
+              : t("overview.stale.banner.stale")}
+          </p>
         </div>
       )}
 
@@ -523,7 +648,7 @@ function LiveOverviewContent({ storeId, liveOptions }: LiveOverviewContentProps)
         loading={isLoading}
         error={snapshotError}
         availableRiders={availableRiders}
-        activeRidersSublabel="Assigned in current plan"
+        activeRidersSublabel={t("overview.kpi.activeRidersSubLive")}
         freshnessOverride={freshnessOverride}
         onRetry={handleRetry}
       />
@@ -534,8 +659,8 @@ function LiveOverviewContent({ storeId, liveOptions }: LiveOverviewContentProps)
           riders={[]}
           assignments={assignments}
           metaChips={[
-            `${availableRiders} riders in plan`,
-            "Rider layer derived from current plan",
+            t("overview.map.ridersInPlanChip", { count: availableRiders }),
+            t("overview.map.derivedLayerChip"),
           ]}
         />
 
@@ -554,27 +679,43 @@ function LiveOverviewContent({ storeId, liveOptions }: LiveOverviewContentProps)
         <section className="panel overview-span-8 forecast-panel" data-testid="forecast-card">
           <div className="panel-header">
             <div>
-              <p className="eyebrow">Prediction</p>
-              <h2>Demand Forecast (Next 60 min)</h2>
-              <p className="panel-subtitle">
-                Forecast delivery is not part of the live thin slice yet.
-              </p>
+              <p className="eyebrow">{t("overview.forecast.eyebrow")}</p>
+              <h2>{t("overview.forecast.title")}</h2>
+              <p className="panel-subtitle">{t("overview.forecast.subtitle")}</p>
             </div>
+            {forecast?.model_version && (
+              <div className="badge-row">
+                <span className="chip">
+                  <Icon name="forecast" size={13} /> {forecast.model_version}
+                </span>
+                <span
+                  className={`freshness-pill freshness-pill--${forecast.freshness_status}`}
+                >
+                  {forecast.freshness_status}
+                </span>
+              </div>
+            )}
           </div>
-          <div className="panel-body" data-testid="forecast-card-unavailable">
-            <EmptyForecastState testId="forecast-card-empty" />
-            <p className="muted-copy">
-              The baseline API exposes orders, plan, KPI, jobs, and the SSE stream. Forecast
-              buckets will appear here once the forecasting endpoint is implemented.
-            </p>
-          </div>
+          {forecast?.buckets && forecast.buckets.length > 0 ? (
+            <ForecastContent
+              forecast={forecast}
+              loading={false}
+              error={null}
+              onRetry={handleRetry}
+            />
+          ) : (
+            <div className="panel-body" data-testid="forecast-card-unavailable">
+              <EmptyForecastState testId="forecast-card-empty" />
+              <p className="muted-copy">{t("overview.forecast.liveFootnote")}</p>
+            </div>
+          )}
         </section>
 
         <section className="panel overview-span-4 events-panel">
           <div className="panel-header">
             <div>
-              <p className="eyebrow">Event stream</p>
-              <h2>Live Event Feed</h2>
+              <p className="eyebrow">{t("overview.events.eyebrow")}</p>
+              <h2>{t("overview.events.title")}</h2>
             </div>
             <LiveStreamPill live={live} />
           </div>
@@ -584,10 +725,9 @@ function LiveOverviewContent({ storeId, liveOptions }: LiveOverviewContentProps)
 
       <footer className="overview-footer">
         <span>
-          <Icon name="shield" size={14} /> Live mode: REST snapshot from the API, refreshed by SSE
-          with 5-second polling fallback after cursor expiry or repeated stream failure.
+          <Icon name="shield" size={14} /> {t("overview.footer.live")}
         </span>
-        <span className="mono">
+        <span className="mono" dir="ltr">
           {storeId ? `store:${shortId(storeId)}` : "store:all"} · last-event-id:
           {live.lastEventId ?? "none"}
         </span>
@@ -621,11 +761,13 @@ function OverviewKpiSection({
   loading,
   error,
   availableRiders,
-  activeRidersSublabel = "Available for assignment",
+  activeRidersSublabel,
   freshnessOverride,
   onRetry,
 }: OverviewKpiSectionProps) {
   const t = useLocalizedText();
+  const resolvedActiveRidersSublabel =
+    activeRidersSublabel ?? t("overview.kpi.activeRidersSubPrototype");
   const freshnessStatus =
     kpis?.freshness_status ?? (loading ? "loading" : "unknown");
   const showFreshnessOverride =
@@ -639,14 +781,14 @@ function OverviewKpiSection({
     freshnessOverride === "disconnected";
 
   return (
-    <section className="kpi-section" aria-label="Key performance indicators">
+    <section className="kpi-section" aria-label={t("overview.kpi.ariaLabel")}>
       <div className="section-heading">
         <div>
-          <p className="eyebrow">Rolling 24 hours</p>
-          <h2>Operations pulse</h2>
+          <p className="eyebrow">{t("overview.kpi.eyebrow")}</p>
+          <h2>{t("overview.kpi.title")}</h2>
         </div>
         <div className="freshness-row">
-          <span className="muted-copy">KPI freshness</span>
+          <span className="muted-copy">{t("overview.kpi.freshnessLabel")}</span>
           <span
             className={`freshness-pill freshness-pill--${freshnessStatus}`}
             data-testid="kpi-freshness"
@@ -677,9 +819,9 @@ function OverviewKpiSection({
 
       <div className="kpi-grid" data-testid="kpi-cards">
         <KPICard
-          title="Total Orders"
-          value={safeNonNegativeCount(kpis?.total_orders)}
-          sublabel="Orders ingested in window"
+          title={t("overview.kpi.totalOrders")}
+          value={safeNonNegativeCount(kpis?.total_orders).toLocaleString()}
+          sublabel={t("overview.kpi.totalOrdersSub")}
           icon="orders"
           tone="primary"
           loading={loading}
@@ -688,9 +830,9 @@ function OverviewKpiSection({
           testId="kpi-total-orders"
         />
         <KPICard
-          title="Delivered"
-          value={safeNonNegativeCount(kpis?.delivered_orders)}
-          sublabel="Completed deliveries"
+          title={t("overview.kpi.delivered")}
+          value={safeNonNegativeCount(kpis?.delivered_orders).toLocaleString()}
+          sublabel={t("overview.kpi.deliveredSub")}
           icon="check"
           tone="success"
           loading={loading}
@@ -699,9 +841,9 @@ function OverviewKpiSection({
           testId="kpi-delivered"
         />
         <KPICard
-          title="Late Orders"
-          value={lateOrders}
-          sublabel="Outside promised window"
+          title={t("overview.kpi.lateOrders")}
+          value={lateOrders.toLocaleString()}
+          sublabel={t("overview.kpi.lateOrdersSub")}
           icon="alert"
           tone={lateOrders > 0 ? "warning" : "neutral"}
           loading={loading}
@@ -710,9 +852,9 @@ function OverviewKpiSection({
           testId="kpi-late"
         />
         <KPICard
-          title="On-Time Rate"
+          title={t("overview.kpi.onTimeRate")}
           value={safeRatePercent(kpis?.on_time_rate, 1)}
-          sublabel="Against promise window"
+          sublabel={t("overview.kpi.onTimeRateSub")}
           icon="activity"
           tone="info"
           loading={loading}
@@ -721,9 +863,9 @@ function OverviewKpiSection({
           testId="kpi-on-time"
         />
         <KPICard
-          title="Active Riders"
-          value={safeNonNegativeCount(availableRiders)}
-          sublabel={activeRidersSublabel}
+          title={t("overview.kpi.activeRiders")}
+          value={safeNonNegativeCount(availableRiders).toLocaleString()}
+          sublabel={resolvedActiveRidersSublabel}
           icon="riders"
           tone="primary"
           loading={loading}
@@ -732,9 +874,9 @@ function OverviewKpiSection({
           testId="kpi-active-riders"
         />
         <KPICard
-          title="Rider Utilization"
+          title={t("overview.kpi.utilization")}
           value={safeRatePercent(kpis?.rider_utilization, 0)}
-          sublabel="Fleet capacity in use"
+          sublabel={t("overview.kpi.utilizationSub")}
           icon="capacity"
           tone="info"
           loading={loading}
@@ -756,21 +898,22 @@ function MapPanelHeader({
   orderCount: number;
   metaChips: string[];
 }) {
+  const t = useLocalizedText();
   return (
     <div className="panel-header">
       <div>
-        <p className="eyebrow">Spatial view</p>
-        <h2>Cairo Operations Map</h2>
-        <p className="panel-subtitle">
-          Dark store, live riders, customer orders, and the current planned routes.
-        </p>
+        <p className="eyebrow">{t("overview.map.eyebrow")}</p>
+        <h2>{t("overview.map.title")}</h2>
+        <p className="panel-subtitle">{t("overview.map.subtitle")}</p>
       </div>
       <div className="map-panel__meta">
         <span className="chip">
-          <Icon name="riders" size={13} /> {availableRiders} available
+          <Icon name="riders" size={13} />{" "}
+          {t("overview.map.availableChip", { count: availableRiders })}
         </span>
         <span className="chip">
-          <Icon name="orders" size={13} /> {orderCount} orders
+          <Icon name="orders" size={13} />{" "}
+          {t("overview.map.ordersChip", { count: orderCount })}
         </span>
         {metaChips.map((chip) => (
           <span key={chip} className="chip">
@@ -778,7 +921,7 @@ function MapPanelHeader({
           </span>
         ))}
         <a href="/orders" className="text-link">
-          Inspect orders <Icon name="chevronRight" size={13} />
+          {t("overview.map.inspectOrders")} <Icon name="chevronRight" size={13} />
         </a>
       </div>
     </div>
@@ -907,7 +1050,7 @@ function LiveStreamPanel({
     <section className="panel" data-testid="live-stream-panel">
       <div className="panel-header">
         <div>
-          <p className="eyebrow">Stream transport</p>
+          <p className="eyebrow">{t("overview.live.eyebrow")}</p>
           <h2>{t("overview.live.title")}</h2>
         </div>
         <span className={`badge badge--${tone}`} data-testid="live-panel-state">
@@ -960,8 +1103,7 @@ function LiveStreamPanel({
           <Icon name="refresh" size={15} /> {t("overview.live.retry")}
         </button>
         <p className="panel-footnote">
-          <Icon name="shield" size={13} /> Reconnects with Last-Event-ID; cursor expiry reloads
-          snapshots and falls back to 5-second polling.
+          <Icon name="shield" size={13} /> {t("overview.live.footnote")}
         </p>
       </div>
     </section>
@@ -1106,6 +1248,7 @@ function ForecastContent({
   error: Error | null;
   onRetry: () => void;
 }) {
+  const t = useLocalizedText();
   if (error) {
     return (
       <ErrorState error={error} onRetry={onRetry} retryLabel="Retry" testId="forecast-card-error" />
@@ -1126,22 +1269,24 @@ function ForecastContent({
         <table className="data-table" data-testid="forecast-table">
           <thead>
             <tr>
-              <th>Zone</th>
-              <th>Bucket</th>
-              <th>Horizon</th>
-              <th>Predicted</th>
-              <th>Range</th>
+              <th>{t("overview.forecast.table.zone")}</th>
+              <th>{t("overview.forecast.table.bucket")}</th>
+              <th>{t("overview.forecast.table.horizon")}</th>
+              <th>{t("overview.forecast.table.predicted")}</th>
+              <th>{t("overview.forecast.table.range")}</th>
             </tr>
           </thead>
           <tbody>
             {forecast.buckets.slice(0, 6).map((bucket, index) => (
               <tr key={`${bucket.zone_id}-${bucket.bucket_start}-${index}`}>
-                <td className="mono">...{bucket.zone_id.slice(-6)}</td>
-                <td>{formatCairoTime(bucket.bucket_start)}</td>
-                <td>{bucket.horizon_minutes} min</td>
+                <td className="mono" dir="ltr">
+                  ...{bucket.zone_id.slice(-6)}
+                </td>
+                <td dir="ltr">{formatCairoTime(bucket.bucket_start)}</td>
+                <td dir="ltr">{bucket.horizon_minutes} min</td>
                 <td>
                   <div className="forecast-cell">
-                    <strong>{bucket.yhat.toFixed(1)}</strong>
+                    <strong dir="ltr">{bucket.yhat.toFixed(1)}</strong>
                     <span className="forecast-bar" aria-hidden="true">
                       <span
                         className="forecast-bar__fill"
@@ -1150,7 +1295,7 @@ function ForecastContent({
                     </span>
                   </div>
                 </td>
-                <td className="muted-copy">
+                <td className="muted-copy" dir="ltr">
                   {bucket.yhat_lower?.toFixed(1) ?? "-"} – {bucket.yhat_upper?.toFixed(1) ?? "-"}
                 </td>
               </tr>
@@ -1160,10 +1305,13 @@ function ForecastContent({
       </div>
       <div className="forecast-footer">
         <span className="muted-copy">
-          Model: {forecast.model_version ?? "unknown"} · {forecast.buckets.length} buckets
+          {t("overview.forecast.modelSummary", {
+            model: forecast.model_version ?? "unknown",
+            count: forecast.buckets.length,
+          })}
         </span>
         <a href="/forecast" className="text-link">
-          Open forecast <Icon name="chevronRight" size={13} />
+          {t("overview.forecast.openForecast")} <Icon name="chevronRight" size={13} />
         </a>
       </div>
     </div>

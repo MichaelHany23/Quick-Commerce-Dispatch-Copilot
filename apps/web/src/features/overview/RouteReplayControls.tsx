@@ -114,7 +114,7 @@ export function RouteReplayControls({
             aria-label={t("overview.replay.previous")}
             data-testid="replay-prev"
           >
-            ‹
+            <span aria-hidden="true">‹</span>
           </button>
           <button
             type="button"
@@ -135,7 +135,7 @@ export function RouteReplayControls({
             aria-label={t("overview.replay.next")}
             data-testid="replay-next"
           >
-            ›
+            <span aria-hidden="true">›</span>
           </button>
         </div>
       </div>

@@ -180,7 +180,13 @@ def create_app(
             allow_origins=list(cors_origins),
             allow_credentials=False,
             allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
-            allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "Last-Event-ID"],
+            allow_headers=[
+                "Authorization",
+                "Content-Type",
+                "Idempotency-Key",
+                "Last-Event-ID",
+                "X-Demo-Role",
+            ],
             expose_headers=["X-Request-ID"],
         )
 

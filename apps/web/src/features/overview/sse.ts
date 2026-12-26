@@ -1,3 +1,4 @@
+import { getAuthHeaders } from "../../api/client";
 import type { ProblemDetails, UUID } from "../../api/types";
 
 /** A parsed Server-Sent Events frame. */
@@ -113,15 +114,6 @@ export function createSseParser(): {
   };
 }
 
-function authHeaders(): Record<string, string> {
-  try {
-    const token = localStorage.getItem("auth_token");
-    return token ? { Authorization: `Bearer ${token}` } : {};
-  } catch {
-    return {};
-  }
-}
-
 async function readProblem(response: Response): Promise<ProblemDetails | null> {
   const contentType = response.headers.get("content-type") ?? "";
   if (!contentType.includes("json")) {
@@ -182,7 +174,7 @@ export async function openSseStream({
 
   const headers: Record<string, string> = {
     Accept: "text/event-stream",
-    ...authHeaders(),
+    ...getAuthHeaders(),
   };
   if (lastEventId) {
     headers["Last-Event-ID"] = lastEventId;

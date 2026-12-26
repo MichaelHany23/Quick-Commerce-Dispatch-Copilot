@@ -56,11 +56,35 @@ class ProblemError(Exception):
         self.detail = detail
 
 
-def local_demo_principal(clock: Clock) -> Principal:
-    """Return the synthetic local-only dispatcher principal for explicit local demo mode."""
+_DEMO_ROLE_MAP: dict[str, UserRole] = {
+    "viewer": UserRole.VIEWER,
+    "dispatcher": UserRole.DISPATCHER,
+    "admin": UserRole.ADMIN,
+}
+
+
+def local_demo_principal(
+    clock: Clock,
+    *,
+    demo_role_header: str | None = None,
+) -> Principal:
+    """Return the synthetic local-only principal for explicit local demo mode."""
+    role = UserRole.DISPATCHER
+    if demo_role_header is not None and demo_role_header.strip():
+        normalized = demo_role_header.strip().lower()
+        resolved = _DEMO_ROLE_MAP.get(normalized)
+        if resolved is None:
+            raise ProblemError(
+                status=422,
+                code="validation_error",
+                title="Validation failed",
+                detail="X-Demo-Role must be one of: viewer, dispatcher, admin.",
+            )
+        role = resolved
+
     return Principal(
-        actor_id="local-demo-dispatcher",
-        roles=frozenset({UserRole.DISPATCHER}),
+        actor_id=f"local-demo-{role.value}",
+        roles=frozenset({role}),
         store_ids=None,
         expires_at=clock.now_utc() + timedelta(days=1),
     )
@@ -107,7 +131,10 @@ def get_current_principal(request: Request) -> Principal:
     if settings is not None and settings.local_demo_auth:
         if settings.app_env != "local":
             raise ValueError("LOCAL_DEMO_AUTH can only be enabled when APP_ENV=local")
-        return local_demo_principal(get_clock(request))
+        return local_demo_principal(
+            get_clock(request),
+            demo_role_header=request.headers.get("X-Demo-Role"),
+        )
     raise ProblemError(
         status=401,
         code="unauthenticated",

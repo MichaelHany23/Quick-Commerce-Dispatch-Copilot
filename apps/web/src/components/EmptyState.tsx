@@ -1,4 +1,10 @@
 import type { ReactNode } from "react";
+import { translate, useOptionalI18n, type TranslationKey } from "../i18n";
+
+function useEmptyCopy() {
+  const i18n = useOptionalI18n();
+  return (key: TranslationKey) => (i18n ? i18n.t(key) : translate("en", key));
+}
 
 interface EmptyStateProps {
   title: string;
@@ -40,10 +46,11 @@ export function EmptyState({
 }
 
 export function EmptyOrdersState({ onCreateOrder }: { onCreateOrder?: () => void } = {}) {
+  const t = useEmptyCopy();
   return (
     <EmptyState
-      title="No orders found"
-      description="There are no orders matching your current filters. Try adjusting your search or create a new order."
+      title={t("empty.orders.title")}
+      description={t("empty.orders.description")}
       action={
         onCreateOrder && (
           <button type="button" onClick={onCreateOrder} className="button button--primary">
@@ -66,10 +73,11 @@ export function EmptyOrdersState({ onCreateOrder }: { onCreateOrder?: () => void
 }
 
 export function EmptyRidersState() {
+  const t = useEmptyCopy();
   return (
     <EmptyState
-      title="No riders available"
-      description="There are no riders currently assigned to this store. Add riders to start dispatching orders."
+      title={t("empty.riders.title")}
+      description={t("empty.riders.description")}
       icon={
         <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} width={30} height={30}>
           <path
@@ -85,10 +93,11 @@ export function EmptyRidersState() {
 }
 
 export function EmptyPlanState({ testId = "empty-plan-state" }: { testId?: string } = {}) {
+  const t = useEmptyCopy();
   return (
     <EmptyState
-      title="No active dispatch plan"
-      description="No plan has been generated yet. Trigger a re-plan to create an initial dispatch plan."
+      title={t("empty.plan.title")}
+      description={t("empty.plan.description")}
       icon={
         <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} width={30} height={30}>
           <path
@@ -104,10 +113,11 @@ export function EmptyPlanState({ testId = "empty-plan-state" }: { testId?: strin
 }
 
 export function EmptyForecastState({ testId = "empty-forecast-state" }: { testId?: string } = {}) {
+  const t = useEmptyCopy();
   return (
     <EmptyState
-      title="No forecast data available"
-      description="Demand forecasts are not available for the selected time range or zone. Check back later or adjust your filters."
+      title={t("empty.forecast.title")}
+      description={t("empty.forecast.description")}
       icon={
         <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} width={30} height={30}>
           <path
@@ -142,10 +152,11 @@ export function EmptySearchState({ query }: { query: string }) {
 }
 
 export function EmptyKPIState() {
+  const t = useEmptyCopy();
   return (
     <EmptyState
-      title="No KPI data available"
-      description="Key performance indicators are not available for the selected time range. Check back later or adjust your filters."
+      title={t("empty.kpis.title")}
+      description={t("empty.kpis.description")}
       icon={
         <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} width={30} height={30}>
           <path
