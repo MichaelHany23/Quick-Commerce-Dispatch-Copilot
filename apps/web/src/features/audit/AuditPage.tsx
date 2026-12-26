@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { triggerCsvDownload } from "../../api/csv";
 import type { UserRole, UUID } from "../../api/types";
-import { useAuthRoles } from "../../api/workflowHooks";
+import { useAuthRoles, useScopedStoreId } from "../../api/workflowHooks";
 import {
   EmptyState,
   ErrorState,
@@ -20,6 +20,7 @@ export interface AuditPageProps {
 
 export function AuditPage({ storeId, explicitRoles }: AuditPageProps = {}) {
   const t = useLocalizedText();
+  const resolvedStoreId = useScopedStoreId(storeId);
   const auth = useAuthRoles(explicitRoles);
   const [actorFilter, setActorFilter] = useState("");
   const [actionFilter, setActionFilter] = useState("");
@@ -27,7 +28,7 @@ export function AuditPage({ storeId, explicitRoles }: AuditPageProps = {}) {
 
   const auditQuery = useAuditEntries(
     {
-      store_id: storeId,
+      store_id: resolvedStoreId,
       actor_id: actorFilter.trim() || undefined,
       action: actionFilter.trim() || undefined,
       limit: 100,
@@ -115,76 +116,76 @@ export function AuditPage({ storeId, explicitRoles }: AuditPageProps = {}) {
         }
       >
         <section className="panel">
-          <div className="panel-body toolbar">
-            <input
-              type="search"
-              className="input"
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder={t("audit.filter.search")}
-              aria-label={t("audit.filter.search")}
-              data-testid="audit-search-input"
-            />
-            <input
-              type="text"
-              className="input"
-              value={actorFilter}
-              onChange={(event) => setActorFilter(event.target.value)}
-              placeholder={t("audit.filter.actor")}
-              aria-label={t("audit.filter.actor")}
-              data-testid="audit-actor-filter"
-            />
-            <input
-              type="text"
-              className="input"
-              value={actionFilter}
-              onChange={(event) => setActionFilter(event.target.value)}
-              placeholder={t("audit.filter.action")}
-              aria-label={t("audit.filter.action")}
-              data-testid="audit-action-filter"
-            />
-            <button
-              type="button"
-              className="button button--secondary"
-              onClick={() => {
-                setSearchQuery("");
-                setActorFilter("");
-                setActionFilter("");
-              }}
-              data-testid="audit-filter-reset"
-            >
-              {t("audit.filter.reset")}
-            </button>
+          <div className="table-toolbar toolbar">
+            <div className="search-field">
+              <Icon name="search" size={16} />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder={t("audit.filter.search")}
+                aria-label={t("audit.filter.search")}
+                data-testid="audit-search-input"
+              />
+            </div>
+            <div className="filter-group">
+              <input
+                type="text"
+                className="input"
+                value={actorFilter}
+                onChange={(event) => setActorFilter(event.target.value)}
+                placeholder={t("audit.filter.actor")}
+                aria-label={t("audit.filter.actor")}
+                data-testid="audit-actor-filter"
+              />
+              <input
+                type="text"
+                className="input"
+                value={actionFilter}
+                onChange={(event) => setActionFilter(event.target.value)}
+                placeholder={t("audit.filter.action")}
+                aria-label={t("audit.filter.action")}
+                data-testid="audit-action-filter"
+              />
+              <button
+                type="button"
+                className="button button--ghost"
+                onClick={() => {
+                  setSearchQuery("");
+                  setActorFilter("");
+                  setActionFilter("");
+                }}
+                data-testid="audit-filter-reset"
+              >
+                {t("audit.filter.reset")}
+              </button>
+            </div>
           </div>
-        </section>
 
-        {auditQuery.error ? (
-          <ErrorState
-            error={
-              auditQuery.error instanceof Error
-                ? auditQuery.error
-                : "Failed to load audit entries"
-            }
-            onRetry={() => void auditQuery.refetch()}
-            testId="audit-error"
-          />
-        ) : auditQuery.isLoading ? (
-          <div className="panel panel-body" data-testid="audit-loading">
-            <LoadingSkeleton variant="card" count={2} />
-          </div>
-        ) : filteredItems.length === 0 ? (
-          <div className="panel">
+          {auditQuery.error ? (
+            <ErrorState
+              error={
+                auditQuery.error instanceof Error
+                  ? auditQuery.error
+                  : "Failed to load audit entries"
+              }
+              onRetry={() => void auditQuery.refetch()}
+              testId="audit-error"
+            />
+          ) : auditQuery.isLoading ? (
+            <div className="panel-body" data-testid="audit-loading">
+              <LoadingSkeleton variant="card" count={2} />
+            </div>
+          ) : filteredItems.length === 0 ? (
             <EmptyState
               title={t("audit.emptyTitle")}
               description={t("audit.emptyDescription")}
               testId="audit-empty"
             />
-          </div>
-        ) : (
-          <section className="panel">
+          ) : (
             <AuditTable entries={filteredItems} />
-          </section>
-        )}
+          )}
+        </section>
       </RouteGuard>
     </div>
   );

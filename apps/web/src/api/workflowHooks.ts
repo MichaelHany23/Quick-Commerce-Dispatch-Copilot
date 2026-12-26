@@ -1,11 +1,51 @@
+import { createContext, useContext } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { apiClient } from "./client";
+import { apiClient, type DemoRole } from "./client";
 import type {
   AssignmentDTO,
   PlanCurrentResponse,
   UserRole,
   UUID,
 } from "./types";
+
+export interface LiveStoreOption {
+  id: UUID;
+  code: string;
+  name: string;
+  area: string;
+}
+
+export interface LiveScopeContextValue {
+  isLiveMode: boolean;
+  scopedStoreId: UUID | undefined;
+  liveStores: readonly LiveStoreOption[];
+  demoRole: DemoRole;
+}
+
+export const LiveScopeContext = createContext<LiveScopeContextValue | null>(null);
+
+const UUID_SCOPE_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function resolveUrlStoreId(search?: string): UUID | undefined {
+  try {
+    const rawSearch = search ?? window.location.search;
+    const raw = new URLSearchParams(rawSearch).get("store_id")?.trim();
+    if (raw && UUID_SCOPE_PATTERN.test(raw)) {
+      return raw;
+    }
+  } catch {
+    // Non-browser or restricted environments omit query store scoping.
+  }
+  return undefined;
+}
+
+export function useScopedStoreId(explicitStoreId?: UUID): UUID | undefined {
+  const scope = useContext(LiveScopeContext);
+  if (explicitStoreId) return explicitStoreId;
+  if (scope) return scope.scopedStoreId;
+  return resolveUrlStoreId();
+}
 
 export const DISPATCH_ROLES: readonly UserRole[] = ["dispatcher", "admin"];
 export const ADMIN_ROLES: readonly UserRole[] = ["admin"];

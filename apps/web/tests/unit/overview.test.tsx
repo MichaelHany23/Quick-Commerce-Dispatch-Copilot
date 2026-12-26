@@ -259,7 +259,7 @@ describe("OverviewPage - Mocked States", () => {
 
     await waitFor(() => {
       expect(screen.getByTestId("plan-status-badge")).toHaveTextContent("degraded");
-      expect(screen.getByText("Degraded: timeout_incumbent")).toBeInTheDocument();
+      expect(screen.getByText("Degraded: Timeout incumbent")).toBeInTheDocument();
     });
   });
 

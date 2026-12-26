@@ -1,0 +1,12 @@
+.git
+.kilo
+.venv
+node_modules
+**/node_modules
+**/__pycache__
+.pytest_cache
+.mypy_cache
+.ruff_cache
+apps/web/dist
+apps/web/playwright-report
+apps/web/test-results

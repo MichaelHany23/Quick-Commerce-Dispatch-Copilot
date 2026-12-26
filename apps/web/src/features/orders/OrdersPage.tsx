@@ -9,6 +9,7 @@ import {
   resolvePlanVersion,
   useAuthRoles,
   useCurrentPlan,
+  useScopedStoreId,
 } from "../../api/workflowHooks";
 import { EmptyOrdersState, ErrorState, Icon, LoadingSkeleton } from "../../components";
 import { formatGrams } from "../../lib/format";
@@ -44,10 +45,11 @@ export interface OrdersPageProps {
 
 export function OrdersPage({ mode, storeId }: OrdersPageProps = {}) {
   const queryClient = useContext(QueryClientContext);
+  const resolvedStoreId = useScopedStoreId(storeId);
   const resolvedMode: OrdersMode = mode ?? (queryClient ? "live" : "prototype");
 
   if (resolvedMode === "live") {
-    return <LiveOrdersContent storeId={storeId} />;
+    return <LiveOrdersContent storeId={resolvedStoreId} />;
   }
 
   return (

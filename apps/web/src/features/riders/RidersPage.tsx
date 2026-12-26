@@ -17,6 +17,7 @@ import {
   resolvePlanVersion,
   useAuthRoles,
   useCurrentPlan,
+  useScopedStoreId,
 } from "../../api/workflowHooks";
 import {
   EmptyRidersState,
@@ -58,10 +59,11 @@ export interface RidersPageProps {
 
 export function RidersPage({ mode, storeId, roles }: RidersPageProps = {}) {
   const queryClient = useContext(QueryClientContext);
+  const resolvedStoreId = useScopedStoreId(storeId);
   const resolvedMode: RidersMode = mode ?? (queryClient ? "live" : "prototype");
 
   if (resolvedMode === "live") {
-    return <LiveRidersContent storeId={storeId} roles={roles} />;
+    return <LiveRidersContent storeId={resolvedStoreId} roles={roles} />;
   }
 
   return (

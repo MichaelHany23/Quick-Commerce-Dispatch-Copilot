@@ -76,9 +76,47 @@ async function handleResponse<T>(response: Response): Promise<T> {
   throw new APIError(problem, response.status);
 }
 
-function getAuthHeaders(): Record<string, string> {
-  const token = localStorage.getItem("auth_token");
-  return token ? { Authorization: `Bearer ${token}` } : {};
+export const DEMO_ROLE_STORAGE_KEY = "dispatchiq-demo-role";
+export type DemoRole = "viewer" | "dispatcher" | "admin";
+
+export function getStoredDemoRole(): DemoRole {
+  try {
+    const raw = localStorage.getItem(DEMO_ROLE_STORAGE_KEY);
+    if (raw === "viewer" || raw === "dispatcher" || raw === "admin") {
+      return raw;
+    }
+  } catch {
+    // Storage can be unavailable in restricted environments.
+  }
+  return "dispatcher";
+}
+
+export function setStoredDemoRole(role: DemoRole): void {
+  try {
+    localStorage.setItem(DEMO_ROLE_STORAGE_KEY, role);
+  } catch {
+    // In-memory state still works if storage is unavailable.
+  }
+}
+
+export function getAuthHeaders(): Record<string, string> {
+  try {
+    const token = localStorage.getItem("auth_token");
+    if (token) {
+      return { Authorization: `Bearer ${token}` };
+    }
+    const storedDemoRole = localStorage.getItem(DEMO_ROLE_STORAGE_KEY);
+    if (
+      storedDemoRole === "viewer" ||
+      storedDemoRole === "dispatcher" ||
+      storedDemoRole === "admin"
+    ) {
+      return { "X-Demo-Role": storedDemoRole };
+    }
+  } catch {
+    // Storage can be unavailable in restricted environments.
+  }
+  return {};
 }
 
 function getIdempotencyKey(): string {

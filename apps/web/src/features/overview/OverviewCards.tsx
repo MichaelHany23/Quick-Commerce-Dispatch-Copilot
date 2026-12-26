@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { PlanCurrentResponse } from "../../api/types";
 import {
   EmptyPlanState,
@@ -6,7 +7,12 @@ import {
   LoadingSkeleton,
   type IconName,
 } from "../../components";
-import { formatCairoTime, formatSeconds, shortId } from "../../lib/format";
+import {
+  formatCairoTime,
+  formatSeconds,
+  formatSolverName,
+  shortId,
+} from "../../lib/format";
 import { degradedReasonKey, planStatusKey } from "./overviewModel";
 import { useLocalizedText } from "./useLocalizedText";
 
@@ -72,6 +78,7 @@ export function PlanCard({
   testId,
   simulatedVersion,
 }: PlanCardProps) {
+  const t = useLocalizedText();
   const assignmentPreview = plan?.plan?.assignments.slice(0, 4) ?? [];
   const objective = plan?.plan?.objective;
 
@@ -79,12 +86,13 @@ export function PlanCard({
     <section className="panel plan-card" data-testid={testId}>
       <div className="panel-header">
         <div>
-          <p className="eyebrow">Dispatch state</p>
-          <h2>Current Dispatch Plan</h2>
+          <p className="eyebrow">{t("overview.plan.eyebrow")}</p>
+          <h2>{t("overview.plan.title")}</h2>
         </div>
         {plan?.plan && (
           <span className="chip mono">
-            v{Math.max(plan.plan.version, simulatedVersion)} · {plan.plan.solver_name.slice(0, 14)}
+            v{Math.max(plan.plan.version, simulatedVersion)} ·{" "}
+            {formatSolverName(plan.plan.solver_name)}
           </span>
         )}
       </div>
@@ -104,55 +112,95 @@ export function PlanCard({
               degradedReason={plan.plan.degraded_reason}
             />
             <span className="muted-copy">
-              Published {formatCairoTime(plan.plan.created_at)} Cairo
+              {t("overview.plan.publishedAt", {
+                time: formatCairoTime(plan.plan.created_at),
+              })}
             </span>
           </div>
 
           <dl className="detail-grid">
-            <PlanDetail label="Plan ID" value={plan.plan.id.slice(0, 8)} />
-            <PlanDetail label="Version" value={`v${plan.plan.version}`} />
-            <PlanDetail label="Trigger" value={plan.plan.trigger.replaceAll("_", " ")} />
-            <PlanDetail label="Solver" value={plan.plan.solver_name} />
-            <PlanDetail label="Solve Time" value={`${plan.plan.solver_time_ms} ms`} />
-            <PlanDetail label="Assignments" value={String(plan.plan.assignments.length)} />
-            <PlanDetail label="Unassigned" value={String(plan.plan.unassigned_orders.length)} />
-            <PlanDetail label="Watermark" value={`#${plan.plan.input_event_watermark}`} />
+            <PlanDetail
+              label={t("overview.plan.planId")}
+              value={<span className="mono">{plan.plan.id.slice(0, 8)}</span>}
+            />
+            <PlanDetail
+              label={t("overview.plan.version")}
+              value={<span dir="ltr">{`v${plan.plan.version}`}</span>}
+            />
+            <PlanDetail
+              label={t("overview.plan.trigger")}
+              value={plan.plan.trigger.replaceAll("_", " ")}
+            />
+            <PlanDetail
+              label={t("overview.plan.solver")}
+              value={formatSolverName(plan.plan.solver_name)}
+            />
+            <PlanDetail
+              label={t("overview.plan.solveTime")}
+              value={
+                <span dir="ltr">
+                  {`${plan.plan.solver_time_ms.toLocaleString()} ms`}
+                </span>
+              }
+            />
+            <PlanDetail
+              label={t("overview.plan.assignments")}
+              value={plan.plan.assignments.length.toLocaleString()}
+            />
+            <PlanDetail
+              label={t("overview.plan.unassigned")}
+              value={plan.plan.unassigned_orders.length.toLocaleString()}
+            />
+            <PlanDetail
+              label={t("overview.plan.watermark")}
+              value={<span dir="ltr">{`#${plan.plan.input_event_watermark}`}</span>}
+            />
           </dl>
 
           {objective && (
             <div className="objective-block">
-              <h4 className="eyebrow">Objective breakdown</h4>
-              <div className="objective-grid">
-                <ObjectiveDetail label="Lateness" value={formatSeconds(objective.lateness_s)} />
+              <h4 className="eyebrow">{t("overview.plan.objectiveEyebrow")}</h4>
+              <dl className="objective-grid">
                 <ObjectiveDetail
-                  label="Travel Time"
+                  label={t("overview.plan.lateness")}
+                  value={formatSeconds(objective.lateness_s)}
+                />
+                <ObjectiveDetail
+                  label={t("overview.plan.travelTime")}
                   value={formatSeconds(objective.travel_time_s)}
                 />
                 <ObjectiveDetail
-                  label="Workload Imbalance"
+                  label={t("overview.plan.workloadImbalance")}
                   value={formatSeconds(objective.workload_imbalance_s)}
                 />
-                <ObjectiveDetail label="Total Cost" value={String(objective.total_cost)} />
-              </div>
+                <ObjectiveDetail
+                  label={t("overview.plan.totalCost")}
+                  value={objective.total_cost.toLocaleString()}
+                />
+              </dl>
             </div>
           )}
 
           {assignmentPreview.length > 0 && (
             <div className="assignment-preview">
               <div className="assignment-preview__head">
-                <span className="eyebrow">Route assignments</span>
+                <span className="eyebrow">{t("overview.plan.routesEyebrow")}</span>
                 <a href="/riders" className="text-link">
-                  Riders <Icon name="chevronRight" size={12} />
+                  {t("nav.riders")} <Icon name="chevronRight" size={12} />
                 </a>
               </div>
               <ul className="route-list">
                 {assignmentPreview.map((assignment) => (
                   <li key={`${assignment.order_id}-${assignment.rider_id}`} className="route-item">
                     <span className="route-seq">{assignment.sequence}</span>
-                    <span className="mono">R-{shortId(assignment.rider_id, 3)}</span>
+                    <span className="mono" dir="ltr">
+                      R-{shortId(assignment.rider_id, 3)}
+                    </span>
                     <Icon name="chevronRight" size={12} />
-                    <span className="mono">O-{shortId(assignment.order_id, 3)}</span>
-                    <span className="route-eta">
+                    <span className="mono" dir="ltr">
+                      O-{shortId(assignment.order_id, 3)}
+                    </span>
+                    <span className="route-eta" dir="ltr">
                       {formatCairoTime(assignment.planned_delivery_at)}
                     </span>
                   </li>
@@ -207,7 +255,7 @@ function PlanStatusBadge({
   );
 }
 
-function PlanDetail({ label, value }: { label: string; value: string }) {
+function PlanDetail({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="detail-item">
       <dt>{label}</dt>
@@ -216,11 +264,11 @@ function PlanDetail({ label, value }: { label: string; value: string }) {
   );
 }
 
-function ObjectiveDetail({ label, value }: { label: string; value: string }) {
+function ObjectiveDetail({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="objective-item">
       <dt>{label}</dt>
-      <dd>{value}</dd>
+      <dd dir="ltr">{value}</dd>
     </div>
   );
 }

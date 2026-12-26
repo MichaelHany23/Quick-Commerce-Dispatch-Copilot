@@ -96,6 +96,7 @@ export function InsightsPage({ override }: InsightsPageProps = {}) {
                 <svg
                   viewBox="0 0 560 220"
                   className="forecast-chart"
+                  style={{ direction: "ltr" }}
                   role="img"
                   aria-label="Late-risk feature attribution bar chart"
                   aria-describedby={driversSummaryId}
@@ -109,6 +110,14 @@ export function InsightsPage({ override }: InsightsPageProps = {}) {
                         <text x={8} y={y + 16} className="chart-axis-label">
                           {row.feature}
                         </text>
+                        <rect
+                          x={175}
+                          y={y + 3}
+                          width={304}
+                          height={18}
+                          rx={4}
+                          fill="var(--surface-2)"
+                        />
                         <rect
                           x={175}
                           y={y + 3}
@@ -142,7 +151,12 @@ export function InsightsPage({ override }: InsightsPageProps = {}) {
                 >
                   {t("insights.sensitivity.summary")}
                 </p>
-                <div className="table-wrap">
+                <div
+                  className="table-wrap"
+                  tabIndex={0}
+                  role="region"
+                  aria-label={t("insights.sensitivity.title")}
+                >
                   <table className="data-table" data-testid="insights-sensitivity-table">
                     <thead>
                       <tr>

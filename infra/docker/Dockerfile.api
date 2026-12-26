@@ -20,9 +20,10 @@ COPY packages/forecasting/pyproject.toml packages/forecasting/pyproject.toml
 
 COPY packages/core/src packages/core/src
 COPY packages/persistence/src packages/persistence/src
+COPY apps/copilot_gateway/src apps/copilot_gateway/src
 COPY apps/api/src apps/api/src
 
-RUN uv sync --package dispatchiq-api --locked --no-dev \
+RUN uv sync --package dispatchiq-api --package dispatchiq-copilot --locked --no-dev \
     && useradd --create-home --uid 10001 --shell /usr/sbin/nologin appuser \
     && chown -R appuser:appuser /app
 

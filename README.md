@@ -2,8 +2,12 @@
 
 **DispatchIQ** is a project to design and build a quick-commerce demand forecasting, dynamic dispatch optimization, and plain-language operations copilot for dark-store delivery operations in Greater Cairo. Its proposed architecture combines free/open-source components, free-tier hosting where suitable, and local GPU compute.
 
-> **Project status: release candidate (50 / 50 roadmap packages implemented across Waves 0–7).**
+> **Project status: release candidate (50 / 50 roadmap packages implemented across Waves 0–7, plus full live UI/UX & WCAG 2 AA polish).**
 > All planned components — PostGIS persistence & migrations, deterministic Greater Cairo simulator, FastAPI + PostgreSQL job-queue worker + SSE stream, OR-Tools VRPTW optimizer with rolling-horizon stability & fallback ladder, leakage-safe forecasting & ablation harnesses, bilingual EN/AR (RTL) React dashboard with Playwright/axe gates, guardrailed Copilot (allowlist, 150-case eval set, validator, Ollama/llama.cpp gateway with structured-form fallback, dry-run/confirm/60s-undo/audit), and Wave 7 observability/backup/chaos/deploy/runbook tooling — are implemented and tested. All operational data remains synthetic; see disclosures below before commercial use.
+
+![DispatchIQ Live Greater Cairo Operations Control Room](./docs/assets/demo/screenshots/01-overview-live-dark.png)
+
+> **Product Demo & 4K Snapshot Gallery:** Watch the [**1080p Full HD Walkthrough Video (MP4)**](./docs/assets/demo/dispatchiq-demo-1080p.mp4) ([WebM](./docs/assets/demo/dispatchiq-demo-1080p.webm)) and browse all 12 4K Retina feature snapshots in [`docs/demo-gallery.md`](./docs/demo-gallery.md).
 
 ---
 
@@ -44,8 +48,28 @@ The planned system approaches dispatch as a **dynamic pickup-and-delivery proble
 - Every state-changing proposal runs an isolated **dry-run comparison** first, requires explicit dispatcher confirmation with `Idempotency-Key`, records before/after audit entries, and supports a 60-second undo for reversible single-entity updates.
 
 ### 5. Bilingual Operations Console
-- React + Vite + TypeScript dashboard with **English (LTR) and Arabic (RTL)** support across Overview, Live Map, Orders, Riders, Forecast, Scenarios, Insights, System Health, Audit Log, Admin Settings, and Copilot.
-- Verified with 101 Vitest unit tests, 9 Playwright E2E + `@axe-core/playwright` accessibility tests, and a 300 KB gzipped JS shell budget gate (`158.35 KB` measured).
+- React + Vite + TypeScript dashboard with full **English (LTR) and Arabic (`العربية` RTL)** parity and **Dark / Daylight** WCAG 2 AA accessible themes across Overview, Live Map, Orders, Riders, Forecast, Scenarios, Insights, System Health, Audit Log, Operational Settings, and Copilot.
+- Live operational shell features dynamic Cairo store scoping (`All Cairo Stores` + per-hub filtering), live 60-minute H3 demand forecast integration and one-click `Trigger re-plan` on `/overview`, client-side route replay, and a guarded local-demo **RBAC Role Switcher (`Dispatcher` / `Admin` / `Viewer`)** for testing role-gated workflows end-to-end.
+- Verified with **103 Vitest unit tests**, **9 Playwright E2E + `@axe-core/playwright` WCAG 2 AA accessibility tests**, and a 300 KB gzipped JS shell budget gate (**`161.96 KB` measured**).
+
+---
+
+## Visual Tour & Product Demo
+
+- **Full HD Walkthrough Video (`1920×1080`, 53.8s):** [`docs/assets/demo/dispatchiq-demo-1080p.mp4`](./docs/assets/demo/dispatchiq-demo-1080p.mp4) · [`WebM`](./docs/assets/demo/dispatchiq-demo-1080p.webm)
+- **Complete 12-Screen 4K Retina Gallery (`3840×2160`):** [`docs/demo-gallery.md`](./docs/demo-gallery.md)
+
+| Dark Control Room (`OR-Tools VRPTW`) | Daylight Executive Theme |
+| --- | --- |
+| ![Overview Dark](./docs/assets/demo/screenshots/01-overview-live-dark.png) | ![Overview Light](./docs/assets/demo/screenshots/02-overview-live-light.png) |
+
+| Bilingual Arabic (`العربية` RTL) | 15-Minute H3 Demand Forecast |
+| --- | --- |
+| ![Arabic RTL](./docs/assets/demo/screenshots/03-overview-arabic-rtl.png) | ![H3 Demand Forecast](./docs/assets/demo/screenshots/07-demand-forecast-h3.png) |
+
+| Dispatch Insights (Attribution & Sensitivity) | Guardrailed Copilot Dry-Run Diff |
+| --- | --- |
+| ![Dispatch Insights](./docs/assets/demo/screenshots/09-dispatch-insights.png) | ![Copilot Dry-Run Diff](./docs/assets/demo/screenshots/10-copilot-dryrun-diff.png) |
 
 ---
 
@@ -95,16 +119,14 @@ The targets are hypotheses to evaluate, not promises. Benchmark methodology, sim
 
 ---
 
-## Example Dispatcher Workflow (Planned)
+## Example Dispatcher Workflow
 
-1. Open an operations overview and review the current order load, rider availability, late-order risk, and plan freshness.
-2. Inspect a live/replayed map to understand current routes and delivery pressure by area.
-3. Ask the copilot a question such as: *“Rider 4 is unavailable for 30 minutes. Re-plan Nasr City.”*
-4. Review the proposed typed action and dry-run plan/KPI difference. The copilot does not apply the change itself.
-5. Confirm the proposal. The API checks the user's permission and that the plan version has not changed before queuing the re-plan.
-6. Compare the resulting plan with the baselines on the same simulated events and review the audit entry.
-
-This workflow is a product design example. It cannot be run from the current scaffold.
+1. Open `/overview` (`http://127.0.0.1:5173/overview?mode=live`) to review rolling 24h KPIs, rider utilization, late-order risk, 60-minute H3 demand forecast, and plan freshness, or filter to a specific dark store from the topbar store selector.
+2. Inspect the Greater Cairo spatial map to review planned `OR-Tools VRPTW` multi-stop routes, click any store/rider/order marker to open its detail drawer, or step through stops with the client-side **Plan Replay** controls.
+3. Open **Operations Copilot** (`/copilot` or the topbar Copilot drawer) and submit a plain-language request such as *"Mark Rider 2 unavailable for 30 minutes"* or *"Re-plan Nasr City now"*.
+4. Review the allowlisted typed action payload and isolated before/after **dry-run KPI diff**—the copilot never mutates live state directly.
+5. Confirm the proposal (checked against RBAC, `Idempotency-Key`, and `expected_plan_version`), or run an isolated surge stress test (`+25%` demand) in **Scenarios** (`/scenarios`).
+6. Switch the local-demo role selector between **Dispatcher**, **Admin**, and **Viewer** to inspect **Audit Log** (`/audit`) traceability, modify runtime solver weights in **Operational Settings** (`/settings`), or verify read-only RBAC guards.
 
 ---
 
@@ -145,13 +167,13 @@ dispatchiq/
 
 ---
 
-## Getting Started (For Contributors & Implementation Agents)
+## Getting Started
 
-Because the runtime is not built yet, implementation follows a strict dependency-ordered roadmap (**P00 → P03 → Waves 1–7**) so parallel contributors never break shared interfaces.
+All 50 roadmap work packages (**P00 → P03 → Waves 1–7**) plus post-candidate UI/UX, RTL, WCAG 2 AA accessibility, and Docker Compose runtime hardening are implemented in this repository.
 
 ### Can I run the application?
 
-**Yes.** Run `make demo-up` to start the full local Docker Compose stack (PostgreSQL/PostGIS, Alembic migrations, deterministic simulator seed, FastAPI, async worker, and Nginx-served web UI). Run `make eval` to execute the unified fixture evaluation harness (`O05` + `M07` + `C05`), and see [`docs/release-handover.md`](./docs/release-handover.md) and [`docs/runbook.md`](./docs/runbook.md) for deployment, backup/restore, and launch procedures.
+**Yes.** Run `make demo-up` to start the full local Docker Compose stack (PostgreSQL/PostGIS, Alembic migrations, deterministic simulator seed, FastAPI with `dispatchiq-copilot`, async `OR-Tools VRPTW` worker, and Nginx-served web UI). Run `make eval` to execute the unified fixture evaluation harness (`O05` + `M07` + `C05`), and see [`docs/demo-gallery.md`](./docs/demo-gallery.md), [`docs/release-handover.md`](./docs/release-handover.md), and [`docs/runbook.md`](./docs/runbook.md) for visual walkthroughs, deployment, backup/restore, and launch procedures.
 
 ### Current Implementation Status
 
@@ -166,10 +188,11 @@ Because the runtime is not built yet, implementation follows a strict dependency
 | Wave 6 (`C01`–`C05`) | Complete — strict allowlist action schemas & 150-case EN/AR/Franco eval set, deterministic validator & Arabic-Indic resolver, Ollama/llama.cpp gateway & structured-form fallback, dry-run/confirm/60s-undo/audit API & web hooks, C05 bilingual eval runner. |
 | Wave 6.5 (`E01`) | Complete — unified evaluation harness (`evals/run_all.py`, `make eval`). |
 | Wave 7 (`R01`–`R06`) | Complete — redacted structured JSON logging, Prometheus `/metrics`, Grafana dashboard & alert rules, checksummed backup/restore drills, Locust load & chaos tests, pinned-SHA deploy/rollback automation, corner-case matrix (`docs/corner-cases.md`), runbook (`docs/runbook.md`), and handover package (`docs/release-handover.md`). |
+| Post-RC Polish | Complete — Docker build hardening (`.dockerignore`, `dispatchiq-copilot` sync in `Dockerfile.api`), default `OR-Tools VRPTW` Compose solver mode (`DISPATCH_SOLVER_MODE=ortools_with_fallback`), live Overview 60-min forecast & one-click `Trigger re-plan`, dynamic Cairo store scoping, guarded local-demo RBAC role switcher (`X-Demo-Role`: `Dispatcher` / `Admin` / `Viewer`), full EN/AR RTL parity on Overview, WCAG 2 AA contrast & `<dl>`/label semantics fixes, and 4K Retina snapshots + 1080p HD demo video (`docs/demo-gallery.md`). |
 
-### Local End-to-End Demo (T08)
+### Local End-to-End Stack (`make demo-up`)
 
-Start the full local thin-slice stack (PostgreSQL/PostGIS, Alembic migrations, deterministic simulator seed + initial baseline re-plan jobs, FastAPI, worker with in-memory travel times, and Nginx-served web UI):
+Start the full local stack (PostgreSQL/PostGIS, Alembic migrations, deterministic simulator seed + initial re-plan jobs, FastAPI, `OR-Tools VRPTW` worker with in-memory travel times, and Nginx-served web UI):
 
 ```bash
 # Clean start (builds images, runs migrate + seed, waits for healthchecks)
@@ -177,16 +200,19 @@ make demo-up
 # equivalent to: docker compose -f infra/docker/compose.yaml up --build --wait
 ```
 
-All published ports bind to `127.0.0.1` only (`db`: `55432`, `api`: `8000`, `web`: `5173`). The API runs with `APP_ENV=local` and `LOCAL_DEMO_AUTH=true` (rejected outside `APP_ENV=local` and disabled by default).
+All published ports bind to `127.0.0.1` only (`db`: `55432`, `api`: `8000`, `web`: `5173`). The API runs with `APP_ENV=local` and `LOCAL_DEMO_AUTH=true` (strictly rejected outside `APP_ENV=local` and disabled by default), enabling the topbar **Role Switcher (`Dispatcher` / `Admin` / `Viewer`)** via `X-Demo-Role` when no `Bearer` token is supplied. The worker defaults to `DISPATCH_SOLVER_MODE=ortools_with_fallback`.
 
-Verify readiness and inspect the live thin slice:
+Verify readiness and inspect the live application:
 
-- Liveness: `http://127.0.0.1:8000/health` (`{"status":"ok"}`)
-- Readiness: `http://127.0.0.1:8000/ready` (`{"status":"ready","database":"ok","worker_queue":"ok"}`)
-- Current baseline plan: `http://127.0.0.1:8000/api/v1/plan/current`
-- Orders: `http://127.0.0.1:8000/api/v1/orders`
-- KPIs: `http://127.0.0.1:8000/api/v1/kpis?from_utc=2026-12-13T00:00:00Z&to_utc=2026-12-14T00:00:00Z`
-- Dashboard (live mode): `http://127.0.0.1:5173/overview?mode=live`
+- **Dashboard (Live Mode):** `http://127.0.0.1:5173/overview?mode=live`
+- **Dashboard (Interactive Prototype / Scenario Mode):** `http://127.0.0.1:5173/overview?mode=prototype`
+- **OpenAPI / Swagger UI:** `http://127.0.0.1:8000/docs`
+- **Liveness:** `http://127.0.0.1:8000/health` (`{"status":"ok"}`)
+- **Readiness:** `http://127.0.0.1:8000/ready` (`{"status":"ready","database":"ok","worker_queue":"ok"}`)
+- **Current Dispatch Plan:** `http://127.0.0.1:8000/api/v1/plan/current`
+- **Orders:** `http://127.0.0.1:8000/api/v1/orders`
+- **15-Minute H3 Forecast:** `http://127.0.0.1:8000/api/v1/forecast?horizon_minutes=120`
+- **KPIs:** `http://127.0.0.1:8000/api/v1/kpis?from_utc=2026-12-13T00:00:00Z&to_utc=2026-12-14T00:00:00Z`
 
 Re-run the deterministic seed idempotently (no duplicate runs, jobs, plans, or events), stop the stack, or reset all local volumes:
 
@@ -209,16 +235,14 @@ From the repository root, generate a deterministic JSON sample without network o
 uv run --package dispatchiq-simulator python -m dispatchiq_simulator.cli --day 2026-12-13 --seed 1234 --scale small
 ```
 
-The checked-in configuration samples points from the small local synthetic fixture and validates them against explicit bounds; it does not represent the full Cairo Governorate boundary. Travel times are configured estimates, not road routes, and simulator performance does not prove real-world performance. Use `--output <path>` to write the sample to a file. Database loading is not implemented until D05.
+The checked-in configuration samples points from the small local synthetic fixture and validates them against explicit bounds; it does not represent the full Cairo Governorate boundary. Travel times are configured estimates, not road routes, and simulator performance does not prove real-world performance. Use `--output <path>` to write the sample to a file, or `make sim-day` to persist a seeded day into the local PostGIS database.
 
-### Workspace Quick-Start (P01–P03)
+### Workspace Quick-Start (Local Development & Quality Gates)
 
 Prerequisites: Python `3.13` (`>=3.12,<3.14`), `uv`, Node `24`, and pnpm `10.10.0` (available locally through Corepack).
 
-**Lockfile note:** D01 added persistence dependencies to its package manifest, but the shared `uv.lock` has not yet been regenerated by the integration owner. A fresh locked Python install is pending that step. Do not edit the shared lockfile as part of another package task.
-
 ```bash
-# After the integration owner regenerates uv.lock:
+# Sync all Python workspace packages from uv.lock
 uv sync --all-packages --locked
 
 # Python lint, formatting check, strict type check, and tests
@@ -230,42 +254,43 @@ uv run pytest
 # Install web workspace dependencies
 corepack pnpm install --frozen-lockfile
 
-# Web lint, strict TypeScript check, and tests
+# Web lint, strict TypeScript check, unit tests, and bundle budget check
 corepack pnpm lint
 corepack pnpm typecheck
 corepack pnpm test
+corepack pnpm --filter @dispatchiq/web build
+corepack pnpm --filter @dispatchiq/web check:budget
 ```
 
 ### Continuous Integration
 
 The GitHub Actions workflow in [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs on pushes and pull requests. It installs the Python version from `.python-version`, pnpm `10.10.0` from the root `package.json`, and Node `24`; then it runs `make setup`, validates the Compose configuration, and runs `make lint`. Before `make test`, CI starts the local PostGIS service and creates the dedicated `dispatchiq_test` database used by persistence integration tests.
 
-### Local Database (P03)
+### Database-Only Mode (`make db-up`)
 
-Docker Compose starts only the local Postgres/PostGIS database; it does not start application services. The database uses local-only trust authentication and binds to `127.0.0.1`; do not reuse this configuration outside local development. The host port defaults to `55432`; override it with `POSTGRES_PORT` if needed. The local development connection URL is `postgresql://dispatchiq@127.0.0.1:55432/dispatchiq`.
+If you are running Python/Node services directly on your host instead of the full `make demo-up` container stack, you can start just the local PostGIS database container. It uses local-only trust authentication bound to `127.0.0.1` (`55432` by default, configurable via `POSTGRES_PORT`, URL `postgresql://dispatchiq@127.0.0.1:55432/dispatchiq`); never reuse trust auth outside local development.
 
 ```bash
-# Start PostGIS and wait until its health check succeeds
-docker compose -f infra/docker/compose.yaml up --wait db
+# Start PostGIS only and wait until its health check succeeds
+make db-up
+# equivalent to: docker compose -f infra/docker/compose.yaml up --wait db
 
-# Stop the database while retaining its local data volume
-docker compose -f infra/docker/compose.yaml down
+# Stop containers while retaining the local data volume
+make db-down
 
-# Remove the database volume to reset local test data (destructive)
+# Remove the database volume to reset local data (destructive)
 docker compose -f infra/docker/compose.yaml down --volumes
 ```
 
-`make db-up` and `make db-down` provide the start/stop shortcuts. D01 migrations are available after the lockfile is refreshed and dependencies are synced; no seed command is available yet. `make setup`, `make lint`, and `make test` mirror the workspace commands above.
+### Persistence Migration Integration Tests
 
-### D01 Persistence Migration and Tests
-
-Alembic migrations are available, but migration tests must target the dedicated local `dispatchiq_test` database—not `dispatchiq` or any hosted database. Create it once:
+Alembic migrations are verified against a dedicated local `dispatchiq_test` database—never `dispatchiq` or any hosted database. Create it once:
 
 ```powershell
 docker compose -f infra/docker/compose.yaml exec -T db createdb -U dispatchiq dispatchiq_test
 ```
 
-After the shared Python lockfile has been regenerated and dependencies synced, run the migration and tests from PowerShell:
+Then run the migration checks and persistence integration tests from PowerShell:
 
 ```powershell
 $env:DATABASE_URL = "postgresql://dispatchiq@127.0.0.1:55432/dispatchiq_test"
@@ -279,20 +304,16 @@ uv run pytest packages/persistence/tests -q
 The persistence test guard rejects any target other than local `dispatchiq_test`. The migration tests exercise upgrade → downgrade → upgrade and leave the test database at the current migration head. Never use `downgrade` against a database containing data you need.
 
 ### Reading Order
-1. [Agent instructions](./AGENTS.md) — ownership boundaries, stop conditions, and PR rules
-2. [Full project blueprint](./Quick-Commerce%20Dispatch%20Copilot%20Full%20Project%20Blueprint%20%28Free%20Stack%29.md) — product scope, corner cases, risk register, and 48-package roadmap (§14)
-3. [Architecture overview](./docs/architecture.md) — runtime boundaries, invariants, and dependency direction
-4. [Implementation contracts and file map](./docs/implementation-contracts.md) — exact file-by-file inputs, outputs, task ownership, and test requirements
-5. [Domain and event contracts](./docs/contracts/domain-and-events.md) — canonical units, entities, event envelope, and error types
-6. [HTTP API contract](./docs/contracts/api-contract.md) — endpoints, RFC 7807 errors, SSE format, and RBAC matrix
-7. [Schema and migration contract](./docs/contracts/schema-and-migrations.md) — persistence tables, constraints, indexes, and retention
-8. [License register](./docs/licenses.md) & [ADR index](./docs/adr/README.md) — provider/licensing approvals
-
-### First Implementation Sequence
-1. **P00:** Portfolio/demo license review and initial architecture decisions are recorded; commercial use and remaining provider choices still require project-lead approval.
-2. **P01–P03:** Workspace, shared contracts, local PostGIS/CI foundation, and quality checks are implemented in this checkout.
-3. **D01:** Initial persistence mappings and reversible PostGIS migration are implemented and tested against local `dispatchiq_test`; shared `uv.lock` regeneration remains an integration-owner step.
-4. **Next:** Continue with D04 (versioned simulator configuration and deterministic generation), which depends on P02, D01, and D03. D05 persistence depends on D04. D02 and D03 work is present in the current feature branch; follow section 14 of the blueprint and do not skip prerequisites.
+1. [Visual Demo Gallery & 1080p Walkthrough](./docs/demo-gallery.md) — 12 4K Retina UI snapshots and Full HD product demo video
+2. [Agent instructions](./AGENTS.md) — ownership boundaries, stop conditions, and PR rules
+3. [Full project blueprint](./Quick-Commerce%20Dispatch%20Copilot%20Full%20Project%20Blueprint%20%28Free%20Stack%29.md) — product scope, corner cases, risk register, and roadmap (§14)
+4. [Architecture overview](./docs/architecture.md) — runtime boundaries, invariants, and dependency direction
+5. [Implementation contracts and file map](./docs/implementation-contracts.md) — exact file-by-file inputs, outputs, task ownership, and test requirements
+6. [Domain and event contracts](./docs/contracts/domain-and-events.md) — canonical units, entities, event envelope, and error types
+7. [HTTP API contract](./docs/contracts/api-contract.md) — endpoints, RFC 7807 errors, SSE format, and RBAC matrix
+8. [Schema and migration contract](./docs/contracts/schema-and-migrations.md) — persistence tables, constraints, indexes, and retention
+9. [Release handover](./docs/release-handover.md) & [Operations runbook](./docs/runbook.md) — launch checks, backup/restore drills, and degraded-mode procedures
+10. [License register](./docs/licenses.md) & [ADR index](./docs/adr/README.md) — provider/licensing approvals
 
 ### Roadmap at a Glance
 

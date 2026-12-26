@@ -11,9 +11,9 @@
   --surface-3: #1d2c47;
   --border: rgba(148, 163, 184, 0.16);
   --border-strong: rgba(148, 163, 184, 0.3);
-  --text: #e9eff9;
-  --text-muted: #94a6c0;
-  --text-dim: #687b97;
+  --text: #eef3fb;
+  --text-muted: #b3c3d9;
+  --text-dim: #95a7c1;
   --accent: #38bdf8;
   --accent-strong: #0ea5e9;
   --accent-contrast: #04121f;
@@ -22,7 +22,7 @@
   --success-soft: rgba(52, 211, 153, 0.13);
   --warning: #fbbf24;
   --warning-soft: rgba(251, 191, 36, 0.13);
-  --danger: #f87171;
+  --danger: #fca5a5;
   --danger-soft: rgba(248, 113, 113, 0.14);
   --shadow-sm: 0 1px 2px rgba(2, 6, 23, 0.35);
   --shadow-lg: 0 24px 60px rgba(2, 6, 23, 0.6);
@@ -32,7 +32,7 @@
   --map-road-ring: rgba(56, 189, 248, 0.22);
   --map-nile: rgba(56, 189, 248, 0.14);
   --map-noise: rgba(125, 211, 252, 0.28);
-  --glass: rgba(8, 13, 23, 0.72);
+  --glass: rgba(8, 13, 23, 0.88);
 }
 
 :root[data-theme="light"] {
@@ -42,30 +42,30 @@
   --surface: #ffffff;
   --surface-2: #f2f6fc;
   --surface-3: #e5edf8;
-  --border: rgba(15, 23, 42, 0.1);
-  --border-strong: rgba(15, 23, 42, 0.2);
+  --border: rgba(15, 23, 42, 0.12);
+  --border-strong: rgba(15, 23, 42, 0.24);
   --text: #0f1b2d;
-  --text-muted: #52627a;
-  --text-dim: #76859b;
-  --accent: #0284c7;
-  --accent-strong: #0369a1;
+  --text-muted: #3b4b61;
+  --text-dim: #4c5d75;
+  --accent: #075985;
+  --accent-strong: #0c4a6e;
   --accent-contrast: #ffffff;
-  --accent-soft: rgba(2, 132, 199, 0.1);
-  --success: #047857;
-  --success-soft: rgba(5, 150, 105, 0.12);
-  --warning: #b45309;
-  --warning-soft: rgba(217, 119, 6, 0.13);
-  --danger: #dc2626;
-  --danger-soft: rgba(220, 38, 38, 0.1);
+  --accent-soft: rgba(7, 89, 133, 0.09);
+  --success: #065f46;
+  --success-soft: rgba(6, 95, 70, 0.1);
+  --warning: #92400e;
+  --warning-soft: rgba(180, 83, 9, 0.11);
+  --danger: #b91c1c;
+  --danger-soft: rgba(185, 28, 28, 0.09);
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
   --shadow-lg: 0 24px 60px rgba(15, 23, 42, 0.18);
   --map-land: #eef4fc;
   --map-grid: rgba(15, 23, 42, 0.06);
   --map-road: rgba(71, 85, 105, 0.32);
-  --map-road-ring: rgba(2, 132, 199, 0.3);
+  --map-road-ring: rgba(7, 89, 133, 0.3);
   --map-nile: rgba(14, 165, 233, 0.22);
-  --map-noise: rgba(2, 132, 199, 0.35);
-  --glass: rgba(255, 255, 255, 0.78);
+  --map-noise: rgba(7, 89, 133, 0.35);
+  --glass: rgba(255, 255, 255, 0.92);
 }
 
 * {
@@ -516,6 +516,7 @@ svg {
 }
 
 .store-select,
+.role-select,
 .select-field {
   display: inline-flex;
   align-items: center;
@@ -528,6 +529,7 @@ svg {
 }
 
 .store-select select,
+.role-select select,
 .select-field select {
   appearance: none;
   border: none;
@@ -923,6 +925,22 @@ select option {
   white-space: nowrap;
 }
 
+.live-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid color-mix(in srgb, var(--success) 45%, transparent);
+  border-radius: 999px;
+  background: var(--success-soft);
+  color: var(--success);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
 .freshness-pill {
   display: inline-flex;
   align-items: center;
@@ -1132,6 +1150,11 @@ select option {
   align-items: start;
 }
 
+.two-column-grid > * {
+  grid-column: span 6;
+  min-width: 0;
+}
+
 .copilot-layout > .panel {
   grid-column: span 7;
 }
@@ -1193,6 +1216,23 @@ select option {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
+.checkbox-field {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  align-self: end;
+  padding: 8px 2px;
+  cursor: pointer;
+}
+
+.checkbox-field input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
 .readonly-value {
   display: flex;
   align-items: center;
@@ -1218,8 +1258,13 @@ select option {
 
 .stat-strip {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 12px;
+}
+
+.insights-page .stat-strip,
+.health-page .stat-strip {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .stat-tile {
@@ -1449,6 +1494,10 @@ select option {
   margin: 0;
 }
 
+.detail-grid--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .detail-grid--two {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -1491,6 +1540,7 @@ select option {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+  margin: 0;
 }
 
 .objective-item {
@@ -1562,7 +1612,7 @@ select option {
 }
 
 .route-eta {
-  margin-left: auto;
+  margin-inline-start: auto;
   color: var(--text-dim);
   font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
   font-size: 11px;
@@ -1808,7 +1858,7 @@ select option {
 }
 
 .table-action-cell {
-  text-align: right;
+  text-align: end;
   white-space: nowrap;
 }
 
@@ -2545,6 +2595,48 @@ select option {
   border-bottom: 1px solid var(--border);
 }
 
+.toolbar,
+.panel-body.toolbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.input {
+  min-width: 180px;
+  padding: 7px 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.4;
+  outline: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.input::placeholder {
+  color: var(--text-dim);
+}
+
+.input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.toolbar .input {
+  flex: 1 1 180px;
+}
+
+.toolbar .search-field {
+  flex: 1.4 1 240px;
+  max-width: 420px;
+}
+
 .search-field {
   display: inline-flex;
   align-items: center;
@@ -2773,7 +2865,7 @@ select option {
   margin-top: 4px;
   font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
   font-size: 9.5px;
-  opacity: 0.62;
+  opacity: 0.88;
 }
 
 .copilot-suggestions {
@@ -3662,12 +3754,18 @@ select option {
 }
 
 @media (max-width: 1080px) {
+  .two-column-grid > *,
   .copilot-layout > .panel,
   .copilot-layout > .stack,
   .forecast-layout > .forecast-span-8,
   .forecast-layout > .forecast-span-4,
   .settings-grid > .panel {
     grid-column: span 12;
+  }
+
+  .insights-page .stat-strip,
+  .health-page .stat-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .permission-grid {
@@ -3747,11 +3845,14 @@ select option {
   }
 
   .kpi-grid,
-  .stat-strip {
+  .stat-strip,
+  .insights-page .stat-strip,
+  .health-page .stat-strip {
     grid-template-columns: 1fr;
   }
 
   .detail-grid,
+  .detail-grid--three,
   .detail-grid--two,
   .objective-grid {
     grid-template-columns: 1fr;

@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getAuthHeaders } from "../../src/api/client";
 import { setMockScenario } from "../../src/api/mock-adapter";
 import type { UserRole } from "../../src/api/types";
 import { PrototypeProvider } from "../../src/app/PrototypeProvider";
@@ -115,7 +117,7 @@ describe("i18n catalogs and provider", () => {
     expect(document.documentElement.dir).toBe("rtl");
     expect(screen.getByTestId("locale-toggle")).toHaveAttribute(
       "aria-label",
-      "التبديل إلى اللغة الإنجليزية"
+      "EN / العربية — التبديل إلى اللغة الإنجليزية"
     );
 
     first.unmount();
@@ -142,7 +144,10 @@ describe("AppShell localization, accessibility, and responsive navigation", () =
 
     const localeToggle = screen.getByTestId("locale-toggle");
     expect(localeToggle).toHaveTextContent("EN / العربية");
-    expect(localeToggle).toHaveAttribute("aria-label", "Switch language to Arabic");
+    expect(localeToggle).toHaveAttribute(
+      "aria-label",
+      "EN / العربية — Switch language to Arabic"
+    );
 
     fireEvent.click(localeToggle);
 
@@ -164,7 +169,7 @@ describe("AppShell localization, accessibility, and responsive navigation", () =
     expect(screen.getByTestId("connection-status")).toHaveTextContent("محاكاة مباشرة");
     expect(screen.getByTestId("locale-toggle")).toHaveAttribute(
       "aria-label",
-      "التبديل إلى اللغة الإنجليزية"
+      "EN / العربية — التبديل إلى اللغة الإنجليزية"
     );
 
     fireEvent.click(screen.getByTestId("locale-toggle"));
@@ -241,5 +246,63 @@ describe("RouteGuard role visibility", () => {
 
     expect(screen.getByTestId("admin-content")).toHaveTextContent("Admin settings");
     expect(screen.queryByTestId("route-guard-denied")).not.toBeInTheDocument();
+  });
+});
+
+describe("AppShell live mode badges, store scoping, and demo role switcher", () => {
+  it("renders live badges, All Cairo Stores default, and switches X-Demo-Role with query invalidation", () => {
+    const originalUrl = window.location.href;
+    window.history.pushState({}, "", "/overview?mode=live");
+    try {
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+      queryClient.setQueryData(["orders", "live", "all"], [
+        { store_id: "11111111-1111-4111-8111-111111111111" },
+        { store_id: "22222222-2222-4222-8222-222222222222" },
+      ]);
+
+      render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={["/overview?mode=live"]}>
+            <I18nProvider>
+              <PrototypeProvider>
+                <AppShell />
+              </PrototypeProvider>
+            </I18nProvider>
+          </MemoryRouter>
+        </QueryClientProvider>
+      );
+
+      expect(screen.getByTestId("app-shell")).toHaveAttribute("data-runtime-mode", "live");
+      expect(screen.getByTestId("runtime-mode-pill")).toHaveTextContent(
+        "LIVE API · POSTGIS + WORKER"
+      );
+      expect(screen.getByTestId("connection-status")).toHaveTextContent("Live API");
+      expect(screen.getByTestId("sidebar-mode-note")).toHaveTextContent(
+        "Live control room"
+      );
+
+      const storeSelector = screen.getByTestId("store-selector") as HTMLSelectElement;
+      expect(storeSelector.value).toBe("all");
+      expect(within(storeSelector).getByText("All Cairo Stores")).toBeInTheDocument();
+      expect(storeSelector.options.length).toBe(3);
+
+      const roleSelector = screen.getByTestId("demo-role-selector") as HTMLSelectElement;
+      expect(roleSelector.value).toBe("dispatcher");
+      expect(getAuthHeaders()).toEqual({});
+
+      fireEvent.change(roleSelector, { target: { value: "admin" } });
+      expect(roleSelector.value).toBe("admin");
+      expect(getAuthHeaders()).toEqual({ "X-Demo-Role": "admin" });
+      expect(invalidateSpy).toHaveBeenCalled();
+
+      fireEvent.change(roleSelector, { target: { value: "viewer" } });
+      expect(roleSelector.value).toBe("viewer");
+      expect(getAuthHeaders()).toEqual({ "X-Demo-Role": "viewer" });
+    } finally {
+      window.history.pushState({}, "", originalUrl);
+    }
   });
 });

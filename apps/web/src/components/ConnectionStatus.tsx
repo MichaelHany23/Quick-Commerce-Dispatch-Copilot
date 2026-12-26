@@ -48,10 +48,20 @@ const STATUS_BY_SCENARIO: Record<
   },
 };
 
-export function ConnectionStatus() {
+export interface ConnectionStatusProps {
+  isLiveMode?: boolean;
+}
+
+export function ConnectionStatus({ isLiveMode = false }: ConnectionStatusProps = {}) {
   const { scenario } = usePrototype();
   const i18n = useOptionalI18n();
-  const status = STATUS_BY_SCENARIO[scenario];
+  const status = isLiveMode
+    ? {
+        labelKey: "connection.live.label" as const,
+        detailKey: "connection.live.detail" as const,
+        tone: "success" as const,
+      }
+    : STATUS_BY_SCENARIO[scenario];
   const label = i18n ? i18n.t(status.labelKey) : en[status.labelKey];
   const detail = i18n ? i18n.t(status.detailKey) : en[status.detailKey];
 
